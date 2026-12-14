@@ -11,6 +11,7 @@ const KEY_ACTIONS: Dictionary = {
 	&"jump": [KEY_SPACE],
 	&"sprint": [KEY_SHIFT],
 	&"interact": [KEY_E],
+	&"tether": [KEY_T],
 }
 
 

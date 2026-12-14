@@ -5,6 +5,7 @@ extends Node
 ##   --host                 host immediately
 ##   --join=ADDRESS         join immediately (e.g. --join=127.0.0.1)
 ##   --bot-drive            local player takes the wheel and drives in a circle
+##   --bot-exit             local player steps out of the hatch on the tether
 ##   --quit-after=SECONDS   print a status report and quit (headless tests)
 ##   --trace                print crawler state once per second
 
@@ -20,6 +21,7 @@ var _interior: Node3D
 var _crawler: Crawler
 var _spawner: MultiplayerSpawner
 var _bot_drive: bool = false
+var _bot_exit: bool = false
 
 
 func _ready() -> void:
@@ -146,6 +148,8 @@ func _spawn_player(data: Variant) -> Node:
 	if _bot_drive and peer_id == multiplayer.get_unique_id():
 		player.autopilot = Vector2(1.0, 0.35)
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
+	if _bot_exit and peer_id == multiplayer.get_unique_id():
+		get_tree().create_timer(1.0).timeout.connect(player.go_outside)
 	return player
 
 
@@ -168,6 +172,8 @@ func _handle_cmdline() -> void:
 			action = func() -> void: _join(address)
 		elif arg == "--bot-drive":
 			_bot_drive = true
+		elif arg == "--bot-exit":
+			_bot_exit = true
 		elif arg == "--trace":
 			var timer := Timer.new()
 			timer.wait_time = 1.0
@@ -197,7 +203,12 @@ func _report_and_quit() -> void:
 		for child: Node in _interior.get_children():
 			if child is Player:
 				var p := child as Player
-				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), " (driver)" if p.is_driving() else ""])
+				var state: String = ""
+				if p.is_driving():
+					state = " (driver)"
+				elif p.outside:
+					state = " (outside, tether %s, %.1f m)" % ["on" if p.tethered else "off", p.tether_distance()]
+				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), state])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),
 			_crawler.global_position.snapped(Vector3.ONE * 0.01),

@@ -9,6 +9,9 @@ const FLOOR_THICKNESS: float = 0.4
 ## Windshield opening, in crawler-local Y.
 const WINDOW_BOTTOM: float = 0.0
 const WINDOW_TOP: float = 1.0
+## Rear hatch opening.
+const DOOR_WIDTH: float = 1.2
+const DOOR_HEIGHT: float = 2.0
 
 
 class Piece:
@@ -36,8 +39,12 @@ static func pieces(hull: Vector3) -> Array[Piece]:
 	# Side walls.
 	result.append(Piece.new(AABB(Vector3(-hx, -hy, -hz), Vector3(t, hull.y, hull.z))))
 	result.append(Piece.new(AABB(Vector3(hx - t, -hy, -hz), Vector3(t, hull.y, hull.z))))
-	# Rear wall (a hatch for tethered exterior work goes here later).
-	result.append(Piece.new(AABB(Vector3(-hx, -hy, hz - t), Vector3(hull.x, hull.y, t))))
+	# Rear wall around the hatch opening (the hatch itself is a separate piece).
+	var dw: float = DOOR_WIDTH * 0.5
+	var fl_rear: float = floor_top(hull)
+	result.append(Piece.new(AABB(Vector3(-hx, -hy, hz - t), Vector3(hx - dw, hull.y, t))))
+	result.append(Piece.new(AABB(Vector3(dw, -hy, hz - t), Vector3(hx - dw, hull.y, t))))
+	result.append(Piece.new(AABB(Vector3(-dw, fl_rear + DOOR_HEIGHT, hz - t), Vector3(DOOR_WIDTH, hy - fl_rear - DOOR_HEIGHT, t))))
 	# Front wall with a windshield opening.
 	result.append(Piece.new(AABB(Vector3(-hx, -hy, -hz), Vector3(hull.x, WINDOW_BOTTOM + hy, t))))
 	result.append(Piece.new(AABB(Vector3(-hx, WINDOW_TOP, -hz), Vector3(hull.x, hy - WINDOW_TOP, t))))
@@ -54,3 +61,24 @@ static func pieces(hull: Vector3) -> Array[Piece]:
 static func driver_seat_box(hull: Vector3) -> AABB:
 	var fl: float = floor_top(hull)
 	return AABB(Vector3(-0.45, fl, -hull.z * 0.5 + 1.4), Vector3(0.9, 0.5, 0.8))
+
+
+## The closed hatch panel in the rear wall (crawler-local).
+static func hatch_box(hull: Vector3) -> AABB:
+	var fl: float = floor_top(hull)
+	return AABB(Vector3(-DOOR_WIDTH * 0.5, fl, hull.z * 0.5 - WALL), Vector3(DOOR_WIDTH, DOOR_HEIGHT, WALL))
+
+
+## Where a player stands after climbing in through the hatch (crawler-local).
+static func hatch_inside_point(hull: Vector3) -> Vector3:
+	return Vector3(0.0, floor_top(hull) + 0.05, hull.z * 0.5 - 1.0)
+
+
+## Where a player lands after stepping out of the hatch (crawler-local).
+static func hatch_outside_point(hull: Vector3) -> Vector3:
+	return Vector3(0.0, floor_top(hull), hull.z * 0.5 + 1.2)
+
+
+## Safety tether anchor on the outside of the hatch frame (crawler-local).
+static func tether_anchor(hull: Vector3) -> Vector3:
+	return Vector3(0.6, floor_top(hull) + 1.2, hull.z * 0.5 + 0.1)

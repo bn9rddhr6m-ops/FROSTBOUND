@@ -26,6 +26,7 @@ var config: CrawlerConfig
 ## Static node holding interior collision. Its global transform never changes.
 var interior_space: Node3D
 var driver_seat: Seat
+var hatch: Hatch
 
 ## Replicated from the host.
 var driver_peer_id: int = 0
@@ -64,6 +65,16 @@ func build(p_config: CrawlerConfig, p_interior: Node3D) -> void:
 ## current (render-interpolated) pose.
 func interior_to_world(interior_xf: Transform3D) -> Transform3D:
 	return get_global_transform_interpolated() * interior_space.global_transform.affine_inverse() * interior_xf
+
+
+## Physics-step pose of a crawler-local point in the world (for gameplay, not rendering).
+func local_to_world(local_point: Vector3) -> Vector3:
+	return global_transform * local_point
+
+
+## Interior-proxy global position of a crawler-local point.
+func local_to_interior(local_point: Vector3) -> Vector3:
+	return interior_space.global_transform * local_point
 
 
 func speed_kmh() -> float:
@@ -189,6 +200,7 @@ func _build_visuals() -> void:
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces(config.hull_size):
 		visuals.add_child(_box_mesh(piece.box, glass_material if piece.glass else hull_material))
 	visuals.add_child(_box_mesh(CrawlerLayout.driver_seat_box(config.hull_size), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
+	visuals.add_child(_box_mesh(CrawlerLayout.hatch_box(config.hull_size), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
 
 	# Tracks, visual only (physics uses raycasts).
 	var track_material := _material(TRACK_COLOR, 0.95, 0.3)
@@ -240,6 +252,14 @@ func _build_interior_proxy() -> void:
 	interior_space.add_child(driver_seat)
 	var seat_top: Vector3 = seat_box.get_center() + Vector3(0.0, seat_box.size.y * 0.5, 0.0)
 	driver_seat.sit_position = interior_space.global_transform * seat_top
+
+	hatch = Hatch.new()
+	hatch.name = "Hatch"
+	hatch.crawler = self
+	hatch.collision_layer = INTERIOR_LAYER
+	hatch.collision_mask = 0
+	hatch.add_child(_box_collision(CrawlerLayout.hatch_box(config.hull_size)))
+	interior_space.add_child(hatch)
 
 
 func _build_ray_origins() -> void:

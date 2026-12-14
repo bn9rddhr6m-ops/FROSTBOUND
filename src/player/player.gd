@@ -1,7 +1,11 @@
 class_name Player
 extends CharacterBody3D
-## A crew member. The body moves inside the static interior proxy (see Crawler);
-## the avatar (mesh + camera) is drawn in the world at the matching spot.
+## A crew member.
+##
+## Inside: the body moves in the static interior proxy (see Crawler) and the
+## avatar is drawn in the world at the matching spot.
+## Outside: the body moves in world space, on foot in the snow. Sorties are
+## kept short by the cold: warmth drains outside and recovers inside.
 ##
 ## Networking: each peer owns its own Player (client-authoritative movement,
 ## fine for co-op), replicated to others with a MultiplayerSynchronizer.
@@ -18,9 +22,22 @@ const MOUSE_SENSITIVITY: float = 0.0025
 const INTERACT_RANGE: float = 2.2
 const SUIT_COLOR: Color = Color(0.95, 0.45, 0.1)
 
+## How close to the hatch you must be to climb back in.
+const HATCH_REACH: float = 2.5
+## Body warmth, 0..100. Outside it drains (a full bar lasts ~2 min), inside it recovers.
+const MAX_WARMTH: float = 100.0
+const WARMTH_DRAIN_OUTSIDE: float = MAX_WARMTH / 120.0
+const WARMTH_RECOVER_INSIDE: float = 8.0
+## Movement speed multiplier when frozen (warmth at 0).
+const FROZEN_SPEED_FACTOR: float = 0.45
+
 ## Replicated: head pitch, so others can see where you look.
 var pitch: float = 0.0
-## Set by test harness: when non-zero, overrides driving input (x = throttle, y = steer).
+## Replicated: body is in world space (outside the crawler).
+var outside: bool = false
+## Replicated: body warmth (see MAX_WARMTH).
+var warmth: float = MAX_WARMTH
+## Set by the test harness: when non-zero, overrides driving input (x = throttle, y = steer).
 var autopilot: Vector2 = Vector2.ZERO
 
 var crawler: Crawler
@@ -62,6 +79,10 @@ func is_driving() -> bool:
 	return crawler.driver_peer_id == get_multiplayer_authority()
 
 
+func is_frozen() -> bool:
+	return warmth <= 0.0
+
+
 func _ready() -> void:
 	if is_local():
 		_camera.current = true
@@ -69,6 +90,42 @@ func _ready() -> void:
 		_build_hud()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+
+# --- Inside <-> outside -----------------------------------------------------
+
+## Step out through the rear hatch. Local player only.
+func go_outside() -> void:
+	if not is_local() or outside:
+		return
+	var hull: Vector3 = crawler.config.hull_size
+	outside = true
+	collision_mask = Crawler.WORLD_LAYER | Crawler.VEHICLE_LAYER
+	global_position = crawler.local_to_world(CrawlerLayout.hatch_outside_point(hull))
+	# Face away from the crawler (its +Z), so you see where you're going.
+	rotation = Vector3(0.0, crawler.global_rotation.y + PI, 0.0)
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+
+
+## Climb back in through the rear hatch. Local player only.
+func go_inside() -> void:
+	if not is_local() or not outside:
+		return
+	var hull: Vector3 = crawler.config.hull_size
+	outside = false
+	collision_mask = Crawler.INTERIOR_LAYER
+	global_position = crawler.local_to_interior(CrawlerLayout.hatch_inside_point(hull))
+	rotation = Vector3.ZERO  # facing the cab
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+
+
+func _near_hatch_outside() -> bool:
+	var hatch_point: Vector3 = crawler.local_to_world(CrawlerLayout.hatch_outside_point(crawler.config.hull_size))
+	return global_position.distance_to(hatch_point) < HATCH_REACH
+
+
+# --- Input & movement -------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_local():
@@ -82,14 +139,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed(&"interact"):
-		var seat: Seat = crawler.driver_seat if is_driving() else _look_target()
-		if seat != null:
-			seat.interact(get_multiplayer_authority())
+		_interact()
+
+
+func _interact() -> void:
+	if outside:
+		if _near_hatch_outside():
+			go_inside()
+		return
+	var target: Interactable = crawler.driver_seat if is_driving() else _look_target()
+	if target != null:
+		target.interact(self)
 
 
 func _physics_process(delta: float) -> void:
 	if not is_local():
 		return
+	if outside:
+		warmth = maxf(warmth - WARMTH_DRAIN_OUTSIDE * delta, 0.0)
+	else:
+		warmth = minf(warmth + WARMTH_RECOVER_INSIDE * delta, MAX_WARMTH)
 	if is_driving():
 		global_position = crawler.driver_seat.sit_position
 		velocity = Vector3.ZERO
@@ -104,22 +173,20 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 	var speed: float = SPRINT_SPEED if Input.is_action_pressed(&"sprint") else WALK_SPEED
+	if is_frozen():
+		speed *= FROZEN_SPEED_FACTOR
 	var target := direction * speed
 	velocity.x = move_toward(velocity.x, target.x, ACCELERATION * delta)
 	velocity.z = move_toward(velocity.z, target.z, ACCELERATION * delta)
 	move_and_slide()
 
-	# Safety net: should never happen inside a closed hull.
-	if position.y < _spawn_position.y - 20.0:
+	if outside:
+		if global_position.y < -50.0:
+			go_inside()  # fell off the map: haul them back in
+	elif position.y < _spawn_position.y - 20.0:
+		# Safety net: should never happen inside a closed hull.
 		position = _spawn_position
 		velocity = Vector3.ZERO
-
-
-func _process(_delta: float) -> void:
-	_avatar.global_transform = crawler.interior_to_world(get_global_transform_interpolated())
-	_head.rotation.x = pitch
-	if _hint != null:
-		_update_hint()
 
 
 func _send_drive_input() -> void:
@@ -130,26 +197,43 @@ func _send_drive_input() -> void:
 	crawler.submit_drive_input.rpc_id(1, drive.x, drive.y)
 
 
-## The seat the player is looking at, if any, ray-cast inside the interior proxy.
-func _look_target() -> Seat:
+## What the player is looking at inside the interior proxy, if anything.
+func _look_target() -> Interactable:
 	var eye: Vector3 = global_position + Vector3.UP * EYE_HEIGHT
 	var look: Vector3 = (global_basis * Basis(Vector3.RIGHT, pitch)) * Vector3.FORWARD
 	var query := PhysicsRayQueryParameters3D.create(eye, eye + look * INTERACT_RANGE, Crawler.INTERIOR_LAYER, [get_rid()])
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return null
-	return hit["collider"] as Seat
+	return hit["collider"] as Interactable
+
+
+# --- Presentation -----------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if outside:
+		_avatar.global_transform = get_global_transform_interpolated()
+	else:
+		_avatar.global_transform = crawler.interior_to_world(get_global_transform_interpolated())
+	_head.rotation.x = pitch
+	if _hint != null:
+		_update_hint()
 
 
 func _update_hint() -> void:
 	var lines: PackedStringArray = []
-	var seat := _look_target()
-	if is_driving():
-		seat = crawler.driver_seat
-		lines.append("W/S: газ і реверс   A/D: поворот")
-	if seat != null:
-		lines.append(seat.interact_hint(get_multiplayer_authority()))
-	lines.append("%d км/год" % roundi(crawler.speed_kmh()))
+	if outside:
+		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
+		if _near_hatch_outside():
+			lines.append("E: залізти в машину")
+	else:
+		var target: Interactable = _look_target()
+		if is_driving():
+			target = crawler.driver_seat
+			lines.append("W/S: газ і реверс   A/D: поворот")
+		if target != null:
+			lines.append(target.interact_hint(self))
+		lines.append("%d км/год" % roundi(crawler.speed_kmh()))
 	_hint.text = "\n".join(lines)
 
 
@@ -186,7 +270,7 @@ func _build_avatar() -> void:
 
 func _build_synchronizer() -> void:
 	var replication := SceneReplicationConfig.new()
-	for property: String in [".:position", ".:rotation", ".:pitch"]:
+	for property: String in [".:position", ".:rotation", ".:pitch", ".:outside", ".:warmth"]:
 		var path := NodePath(property)
 		replication.add_property(path)
 		replication.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)

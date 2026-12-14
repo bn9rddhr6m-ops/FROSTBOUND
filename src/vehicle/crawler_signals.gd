@@ -20,7 +20,7 @@ var _time: float = 0.0
 func build(hull: Vector3) -> void:
 	var hy: float = hull.y * 0.5
 	var hz: float = hull.z * 0.5
-	var roof_point := Vector3(0.0, hy + 0.25, hz - 1.5)
+	var roof_point: Vector3 = CrawlerLayout.beacon_point(hull)
 
 	_beacon_material = StandardMaterial3D.new()
 	_beacon_material.albedo_color = BEACON_COLOR

@@ -24,6 +24,7 @@ extends Node
 ##   --bot-carry=N          local player fetches N fuel cans from outside and pours them in
 ##   --bot-rescue           host freezes the first other player, carries them to the stove, thaws them
 ##   --region               play on the region greybox instead of the test range (all peers)
+##   --chase-cam            view the crawler from an orbiting outside camera (showcase, videos)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
@@ -70,6 +71,7 @@ var _run: RunDirector
 var _play_region: bool = false
 var _bot_carry: int = 0
 var _bot_rescue: bool = false
+var _chase_cam: bool = false
 var _carry_bot: CarryBot
 var _cargo: CargoManager
 var _locations: LocationLayer
@@ -195,6 +197,12 @@ func _start_world() -> void:
 	systems.name = "Systems"
 	_crawler.add_child(systems)
 	systems.setup(_crawler, FUEL_CONFIG, GENERATOR_CONFIG, HEAT_CONFIG)
+	if _chase_cam:
+		var chase := ChaseCamera.new()
+		chase.name = "ChaseCamera"
+		chase.crawler = _crawler
+		_world.add_child(chase)
+		chase.make_current()
 
 	_cargo = CargoManager.new()
 	_cargo.name = "Cargo"
@@ -252,7 +260,8 @@ func _stock_cargo(_plan: RunState = null) -> void:
 	var hull: Vector3 = CRAWLER_CONFIG.hull_size
 	var floor_y: float = CrawlerLayout.floor_top(hull)
 	# A loose scrap crate (it slides when you brake) and a contract crate tied down.
-	var loose := Vector3(CrawlerLayout.cargo_slot_box(hull, 0).get_center().x - 0.2, floor_y + 0.25, -2.6)
+	var slot0: Vector3 = CrawlerLayout.cargo_slot_box(hull, 0).get_center()
+	var loose := Vector3(slot0.x - 0.2, floor_y + 0.25, slot0.z)
 	_cargo.spawn(&"scrap_crate", Transform3D(Basis.IDENTITY, _crawler.local_to_interior(loose)), true)
 	_cargo.spawn_secured(&"seismograph_crate", 1)
 	if _locations != null:
@@ -278,10 +287,8 @@ func _stock_cargo(_plan: RunState = null) -> void:
 func _spawn_player(data: Variant) -> Node:
 	var peer_id: int = data
 	var player := Player.new()
-	# Spread spawn points across the cabin floor so players don't overlap.
-	var slot: float = float(peer_id % 4) - 1.5
-	var floor_y: float = CrawlerLayout.floor_top(CRAWLER_CONFIG.hull_size)
-	player.setup(peer_id, _crawler, Vector3(slot * 0.9, floor_y + 0.05, 1.5))
+	# Spread spawn points across the living-module floor so players don't overlap.
+	player.setup(peer_id, _crawler, CrawlerLayout.spawn_point(CRAWLER_CONFIG.hull_size, peer_id % 4))
 	var local: bool = peer_id == multiplayer.get_unique_id()
 	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
@@ -373,6 +380,8 @@ func _handle_cmdline() -> void:
 			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
 		elif arg == "--bot-rescue":
 			_bot_rescue = true
+		elif arg == "--chase-cam":
+			_chase_cam = true
 		elif arg.begins_with("--bot-carry="):
 			_bot_carry = arg.get_slice("=", 1).to_int()
 		elif arg == "--region":

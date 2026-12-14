@@ -5,6 +5,7 @@
 [ext_resource type="Resource" path="res://resources/cargo/logbook.tres" id="3_3qil6"]
 [ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="4_y5eom"]
 [ext_resource type="Resource" path="res://resources/cargo/flare_box.tres" id="5_0yo0t"]
+[ext_resource type="PackedScene" path="res://scenes/locations/coastal_shelf/shelf_weather_station.tscn" id="6_5vebe"]
 [ext_resource type="Script" path="res://src/data/map/poi_data.gd" id="6_w5fls"]
 
 [sub_resource type="Resource" id="Resource_5biv4"]
@@ -31,6 +32,7 @@ cargo = ExtResource("5_0yo0t")
 [resource]
 script = ExtResource("6_w5fls")
 family = 2
+scene = ExtResource("6_5vebe")
 state_weights = PackedFloat32Array(1, 2, 2, 1)
 loot_near = Array[ExtResource("1_uxqon")]([SubResource("Resource_eykrv")])
 loot_edge = Array[ExtResource("1_uxqon")]([SubResource("Resource_5biv4"), SubResource("Resource_7dr21")])

@@ -32,6 +32,8 @@ timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --qu
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 # The KV-4 model is loaded and its belts and wheels move with the crawler.
 check crawler-model "$LOG/drive.log" "\[visuals\] peer=1 model=true belts=4 spinners=[1-9][0-9]* .*travel=[1-9]"
+# The bot drives a right-hand circle: the living module bends at the hitch.
+check hitch-bends "$LOG/drive.log" "\[visuals\] peer=1 .*hitch_yaw=([1-9]|[1-3][0-9])\.[0-9]"
 
 timeout 60 "$GODOT" --headless --path . -- --host --bot-exit --quit-after=8 > "$LOG/exit.log" 2>&1
 check bot-exit "$LOG/exit.log" "\[report\].*\(outside, warmth"

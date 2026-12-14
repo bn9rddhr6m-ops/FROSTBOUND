@@ -28,6 +28,8 @@ const NET_SEND_INTERVAL: float = 1.0 / 30.0
 const ACCEL_FILTER_TAU: float = 0.08
 ## Extra float index of felt acceleration inside a snapshot.
 const EXTRA_FELT: int = 0
+## Extra float index of the hitch angles (yaw, pitch, 0) inside a snapshot.
+const EXTRA_JOINT: int = 3
 
 
 ## Testing only: old behaviour (chase the newest packet) for A/B comparison.
@@ -39,6 +41,8 @@ var interior_space: Node3D
 var driver_seat: Seat
 var hatch: Hatch
 var signals: CrawlerSignals
+## Hitch between tractor and living module; the host steers it, clients replay it.
+var articulation: Articulation = Articulation.new()
 ## Model, interior shell and all purely visual animation (tracks, wheels, smoke, lights).
 var visuals: CrawlerVisuals
 ## Host only: while true the tracks ignore drive input (briefing, result screen).
@@ -79,6 +83,8 @@ var _angular_velocity: Vector3 = Vector3.ZERO
 ## Specific force at the centre of mass in crawler-local frame (gravity minus
 ## acceleration). At rest on flat ground: (0, -g, 0).
 var _felt: Vector3 = Vector3.ZERO
+var _rear_collision: CollisionShape3D
+var _rear_collision_rest: Transform3D
 
 
 ## Builds collision, visuals, interior proxy and sync. Call once, after both this
@@ -110,8 +116,27 @@ func build(p_config: CrawlerConfig, p_interior: Node3D) -> void:
 
 ## Maps a transform from interior-proxy space into the world, at the crawler's
 ## current (render-interpolated) pose.
+## Points in the living module follow the bent hitch.
 func interior_to_world(interior_xf: Transform3D) -> Transform3D:
-	return get_global_transform_interpolated() * interior_space.global_transform.affine_inverse() * interior_xf
+	var local: Transform3D = interior_space.global_transform.affine_inverse() * interior_xf
+	if CrawlerLayout.in_rear_section(local.origin):
+		local = rear_section_transform() * local
+	return get_global_transform_interpolated() * local
+
+
+## Adds a crawler-local visual (positioned at rest) so it bends with the
+## living module when it sits behind the hitch. Use instead of add_child for
+## anything drawn inside or on the crawler.
+func attach_visual(node: Node3D, fallback_parent: Node) -> void:
+	if visuals != null and visuals.rear_anchor != null and CrawlerLayout.in_rear_section(node.position):
+		visuals.rear_anchor.add_child(node)
+	else:
+		fallback_parent.add_child(node)
+
+
+## Crawler-local transform of the living module: rest pose -> bent about the hitch.
+func rear_section_transform() -> Transform3D:
+	return articulation.rear_transform(CrawlerLayout.hitch_point())
 
 
 ## Crawler velocity on this peer (world frame). Valid on clients too.
@@ -125,7 +150,10 @@ func current_angular_velocity() -> Vector3:
 
 
 ## Physics-step pose of a crawler-local point in the world (for gameplay, not rendering).
+## Points behind the hitch (hatch, rear wall) follow the bent living module.
 func local_to_world(local_point: Vector3) -> Vector3:
+	if CrawlerLayout.in_rear_section(local_point):
+		return global_transform * (rear_section_transform() * local_point)
 	return global_transform * local_point
 
 
@@ -170,6 +198,7 @@ func reset_to(xf: Transform3D) -> void:
 	angular_velocity = Vector3.ZERO
 	_prev_velocity = Vector3.ZERO
 	_accel = Vector3.ZERO
+	articulation.reset()
 	_release_driver()
 	reset_physics_interpolation()
 
@@ -247,8 +276,35 @@ func _update_host_state(delta: float) -> void:
 	_prev_velocity = _velocity
 	_accel = _accel.lerp(raw_accel, 1.0 - exp(-delta / ACCEL_FILTER_TAU))
 	_felt = global_basis.inverse() * (Vector3(0.0, -_gravity, 0.0) - _accel)
+	_steer_hitch(delta)
 	net_state = SnapshotBuffer.pack(_sim_time, global_transform, _velocity, _angular_velocity,
-			PackedFloat64Array([_felt.x, _felt.y, _felt.z]))
+			PackedFloat64Array([_felt.x, _felt.y, _felt.z, articulation.yaw, articulation.pitch, 0.0]))
+
+
+## Host: the hitch follows the driven curve; the module pitches onto the ground
+## under its rear end. Then the rear collision box bends with it.
+func _steer_hitch(delta: float) -> void:
+	var inv: Basis = global_basis.inverse()
+	var forward_speed: float = -(inv * _velocity).z
+	var yaw_rate: float = (inv * _angular_velocity).y
+	var pivot: Vector3 = CrawlerLayout.hitch_point()
+	var rest_end: Vector3 = CrawlerLayout.rear_ground_point()
+	# Ground under the rear end with the current yaw (pitch left out on purpose).
+	var flat_end: Vector3 = (Transform3D(Basis(Vector3.UP, articulation.yaw), pivot) * Transform3D(Basis.IDENTITY, -pivot)) * rest_end
+	var pitch_target: float = articulation.pitch
+	if is_inside_tree():
+		var from: Vector3 = global_transform * (flat_end + Vector3(0.0, 3.0, 0.0))
+		var to: Vector3 = global_transform * (flat_end - Vector3(0.0, 3.0, 0.0))
+		var query := PhysicsRayQueryParameters3D.create(from, to, WORLD_LAYER, [get_rid()])
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var rise: float = (global_transform.affine_inverse() * (hit["position"] as Vector3)).y - rest_end.y
+			pitch_target = Articulation.target_pitch(rise, rest_end.z - pivot.z)
+	articulation.step(delta, Articulation.target_yaw(forward_speed, yaw_rate), pitch_target)
+	if _rear_collision != null:
+		# Yaw only: a pitched box would dig into the ground the suspension rays hold us above.
+		var bend := Transform3D(Basis(Vector3.UP, articulation.yaw), pivot) * Transform3D(Basis.IDENTITY, -pivot)
+		_rear_collision.transform = bend * _rear_collision_rest
 
 
 func _apply_snapshot(s: PackedFloat64Array) -> void:
@@ -258,6 +314,9 @@ func _apply_snapshot(s: PackedFloat64Array) -> void:
 	_velocity = SnapshotBuffer.velocity_of(s)
 	_angular_velocity = SnapshotBuffer.angular_velocity_of(s)
 	_felt = SnapshotBuffer.extra_vector_of(s, EXTRA_FELT)
+	var joint: Vector3 = SnapshotBuffer.extra_vector_of(s, EXTRA_JOINT)
+	articulation.yaw = joint.x
+	articulation.pitch = joint.y
 
 
 func _set_net_state(value: PackedFloat64Array) -> void:
@@ -320,13 +379,18 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 # --- Building ---------------------------------------------------------------
 
+## Two boxes split at the hitch: the tractor's and the living module's, which
+## swings with the hitch yaw (see _steer_hitch).
 func _build_chassis_collision() -> void:
-	var shape := CollisionShape3D.new()
-	shape.name = "Chassis"
-	var box := BoxShape3D.new()
-	box.size = config.hull_size
-	shape.shape = box
-	add_child(shape)
+	var half: Vector3 = config.hull_size * 0.5
+	var hitch_z: float = clampf(CrawlerLayout.hitch_point().z, -half.z + 1.0, half.z - 1.0)
+	var front := _box_collision(AABB(Vector3(-half.x, -half.y, -half.z), Vector3(config.hull_size.x, config.hull_size.y, hitch_z + half.z)))
+	front.name = "Chassis"
+	add_child(front)
+	_rear_collision = _box_collision(AABB(Vector3(-half.x, -half.y, hitch_z), Vector3(config.hull_size.x, config.hull_size.y, half.z - hitch_z)))
+	_rear_collision.name = "ChassisRear"
+	add_child(_rear_collision)
+	_rear_collision_rest = _rear_collision.transform
 
 
 func _build_visuals() -> void:

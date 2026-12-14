@@ -49,7 +49,7 @@ func _rebuild(plan: RunState) -> void:
 ## Fingerprint of what lies where, to compare peers in tests.
 func layout_hash() -> int:
 	var slot_ids: Array[StringName] = manifest.keys()
-	slot_ids.sort()
+	slot_ids.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
 	var parts: PackedStringArray = []
 	for slot_id: StringName in slot_ids:
 		for entry: Dictionary in manifest[slot_id]:

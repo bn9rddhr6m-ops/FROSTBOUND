@@ -1,10 +1,12 @@
 class_name RegionData
 extends ContentData
-## A fixed, hand-made region map: terrain, five slots (one per PoiFamily) and
-## the roads between them. Every region uses the same layout:
-##   entry -> station -> outpost -> exit         (main road)
-##   entry -> industry -> signal -> exit         (detour)
-##   entry -> hazard -> traces / outpost -> exit (shortcut)
+## A fixed, hand-made region map: terrain, slots (at least one per PoiFamily)
+## and the roads between them. A region is two legs, entry -> outpost and
+## outpost -> exit, and every leg has the same three roads:
+##   main road (магістраль): passes a STATION slot, never closed
+##   detour    (обʼїзд):     INDUSTRY then SIGNAL slots
+##   shortcut  (навпростець): HAZARD then TRACES slots
+## Sizes are set for about an hour of play per region (GUESS until playtest).
 
 const ENTRY: StringName = &"entry"
 const OUTPOST: StringName = &"outpost"
@@ -19,12 +21,14 @@ const EXIT: StringName = &"exit"
 
 @export_group("Fixed nodes")
 ## Region-local positions. The crawler starts at the entry facing -Z.
-## Keep everything within a few km of the origin: single-precision physics.
-@export var entry_position: Vector3 = Vector3.ZERO
-@export var outpost_position: Vector3 = Vector3(0.0, 0.0, -1500.0)
-@export var exit_position: Vector3 = Vector3(0.0, 0.0, -2400.0)
-## Side of the square terrain, centred between entry and exit, metres.
-@export_range(500.0, 6000.0, 100.0, "suffix:m") var size_m: float = 3000.0
+## Keep the origin in the middle of the region and every point within ~6 km
+## of it: single-precision physics.
+@export var entry_position: Vector3 = Vector3(0.0, 0.0, 5500.0)
+@export var outpost_position: Vector3 = Vector3.ZERO
+@export var exit_position: Vector3 = Vector3(0.0, 0.0, -5500.0)
+## Terrain rectangle centred between entry and exit: x = width (across the
+## route), y = length (along -Z), metres.
+@export var size_m: Vector2 = Vector2(8000.0, 12000.0)
 
 @export_group("Roads")
 @export var roads: Array[RegionRoad] = []
@@ -49,7 +53,7 @@ func node_position(node: StringName) -> Vector3:
 	return s.position if s != null else Vector3.ZERO
 
 
-## Centre of the terrain square, on the ground plane.
+## Centre of the terrain rectangle, on the ground plane.
 func center() -> Vector3:
 	var c: Vector3 = (entry_position + exit_position) * 0.5
 	c.y = 0.0
@@ -65,8 +69,8 @@ func node_ids() -> Array[StringName]:
 
 
 ## True if `to` can be reached from `from` along roads (one-way, from -> to).
-## skip_road: index of a closed road. main_only: use only MAIN roads.
-func is_reachable(from: StringName, to: StringName, skip_road: int = -1, main_only: bool = false) -> bool:
+## closed: indices of closed roads. main_only: use only MAIN roads.
+func is_reachable(from: StringName, to: StringName, closed: PackedInt32Array = PackedInt32Array(), main_only: bool = false) -> bool:
 	var seen: Dictionary[StringName, bool] = {from: true}
 	var queue: Array[StringName] = [from]
 	while not queue.is_empty():
@@ -75,7 +79,7 @@ func is_reachable(from: StringName, to: StringName, skip_road: int = -1, main_on
 			return true
 		for i: int in roads.size():
 			var road: RegionRoad = roads[i]
-			if i == skip_road or road == null or road.from != node:
+			if i in closed or road == null or road.from != node:
 				continue
 			if main_only and road.kind != DataTypes.RoadKind.MAIN:
 				continue
@@ -99,8 +103,8 @@ func validate() -> PackedStringArray:
 			errors.append("duplicate slot id '%s'" % s.id)
 		families[s.family] = families.get(s.family, 0) + 1
 	for family: int in DataTypes.PoiFamily.values():
-		if families.get(family, 0) != 1:
-			errors.append("needs exactly one %s slot, has %d" % [DataTypes.PoiFamily.keys()[family], families.get(family, 0)])
+		if families.get(family, 0) == 0:
+			errors.append("needs at least one %s slot" % DataTypes.PoiFamily.keys()[family])
 	for road: RegionRoad in roads:
 		if road == null:
 			errors.append("empty entry in roads")
@@ -109,14 +113,24 @@ func validate() -> PackedStringArray:
 			errors.append("road %s -> %s uses an unknown node" % [road.from, road.to])
 		if road.sector == null:
 			errors.append("road %s -> %s has no sector" % [road.from, road.to])
-	if not is_reachable(ENTRY, OUTPOST, -1, true) or not is_reachable(OUTPOST, EXIT, -1, true):
+	if not is_reachable(ENTRY, OUTPOST, [], true) or not is_reachable(OUTPOST, EXIT, [], true):
 		errors.append("main road must run entry -> outpost -> exit")
-	var half: float = size_m * 0.5 - 50.0
 	for node: StringName in nodes:
-		var local: Vector3 = node_position(node) - center()
-		if absf(local.x) > half or absf(local.z) > half:
+		if not contains(node_position(node)):
 			errors.append("node '%s' lies outside the terrain" % node)
+	for road: RegionRoad in roads:
+		if road == null:
+			continue
+		for p: Vector3 in road.waypoints:
+			if not contains(p):
+				errors.append("road %s -> %s: waypoint %s lies outside the terrain" % [road.from, road.to, p])
 	for node: StringName in nodes:
 		if not is_reachable(ENTRY, node) or not is_reachable(node, EXIT):
 			errors.append("node '%s' is not on a path from entry to exit" % node)
 	return errors
+
+
+## True if a region-local point is inside the terrain with a 100 m margin.
+func contains(point: Vector3, margin: float = 100.0) -> bool:
+	var local: Vector3 = point - center()
+	return absf(local.x) <= size_m.x * 0.5 - margin and absf(local.z) <= size_m.y * 0.5 - margin

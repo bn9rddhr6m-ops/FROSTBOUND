@@ -8,114 +8,180 @@ extends RefCounted
 ## This is a greybox to drive and test on. The real terrain is sculpted by
 ## hand later (see the map design doc); the data layout stays the same.
 
-## Height samples per side. 513 over 3 km = one sample every ~5.9 m.
-const RESOLUTION: int = 513
+## Distance between height samples, metres. 12x8 km at 8 m = ~1.5 M samples.
+const CELL: float = 8.0
+## Render chunk side, in cells. One MeshInstance3D per chunk so that far
+## chunks are culled.
+const CHUNK: int = 64
+## Chunks farther than this are not drawn (night + snow hide them anyway).
+const VIEW_RANGE: float = 3000.0
 ## Fixed noise seed: the greybox relief is part of the hand-made map, not the run.
 const NOISE_SEED: int = 7031
 ## Rolling tundra amplitude, metres.
 const HILL_HEIGHT: float = 9.0
-## Roads: flat within the half width, blended back to terrain by the shoulder.
+## Inland rise to the west of the coast, metres.
+const INLAND_RISE: float = 22.0
+## Roads: flat across their width, blended back to terrain by the shoulder.
 const ROAD_HALF_WIDTH: float = 9.0
 const ROAD_SHOULDER: float = 30.0
 ## Flat pads around every node, metres.
 const PAD_RADIUS: float = 45.0
 const PAD_SHOULDER: float = 40.0
+## Coastal Shelf: frozen bay east of the main road, region-local centre and radii.
+const BAY_CENTER: Vector2 = Vector2(2500.0, 0.0)
+const BAY_RADII: Vector2 = Vector2(1300.0, 4300.0)
 
 ## Height samples, row-major (z rows, x columns), filled by build().
 var heights: PackedFloat32Array = PackedFloat32Array()
 ## Ground colour per sample: snow, packed road, bay ice. Greybox readability only.
 var colors: PackedColorArray = PackedColorArray()
 var region: RegionData
-var cell: float = 1.0
+## Samples along x and along z.
+var width: int = 0
+var depth: int = 0
+var cell: float = CELL
 var origin: Vector3 = Vector3.ZERO
+## Seconds the last build() took, for the log.
+var build_seconds: float = 0.0
 
 var _noise: FastNoiseLite
+var _relief: FastNoiseLite
+var _natural_heights: PackedFloat32Array = PackedFloat32Array()
 
 
 func _init(p_region: RegionData) -> void:
 	region = p_region
-	cell = region.size_m / float(RESOLUTION - 1)
-	origin = region.center() - Vector3(region.size_m, 0.0, region.size_m) * 0.5
+	width = int(round(region.size_m.x / CELL)) + 1
+	depth = int(round(region.size_m.y / CELL)) + 1
+	origin = region.center() - Vector3(region.size_m.x, 0.0, region.size_m.y) * 0.5
 	_noise = FastNoiseLite.new()
 	_noise.seed = NOISE_SEED
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 0.0018
 	_noise.fractal_octaves = 4
+	_relief = FastNoiseLite.new()
+	_relief.seed = NOISE_SEED + 1
+	_relief.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_relief.frequency = 0.0004
+	_relief.fractal_octaves = 2
 
 
 ## Builds terrain, markers and lights under parent. Returns self for queries.
 func build(parent: Node3D) -> RegionWorld:
+	var started: int = Time.get_ticks_msec()
 	TestRange.build_environment(parent)
 	_fill_heights()
 	_build_terrain(parent)
 	_build_nodes(parent)
+	build_seconds = (Time.get_ticks_msec() - started) / 1000.0
 	return self
 
 
 ## Ground height at a world position (bilinear between samples).
 func height_at(world: Vector3) -> float:
-	var fx: float = clampf((world.x - origin.x) / cell, 0.0, RESOLUTION - 1.001)
-	var fz: float = clampf((world.z - origin.z) / cell, 0.0, RESOLUTION - 1.001)
+	return _sample(heights, world.x, world.z)
+
+
+func _sample(data: PackedFloat32Array, x: float, z: float) -> float:
+	var fx: float = clampf((x - origin.x) / cell, 0.0, width - 1.001)
+	var fz: float = clampf((z - origin.z) / cell, 0.0, depth - 1.001)
 	var ix: int = int(fx)
 	var iz: int = int(fz)
 	var tx: float = fx - ix
 	var tz: float = fz - iz
-	var a: float = lerpf(heights[iz * RESOLUTION + ix], heights[iz * RESOLUTION + ix + 1], tx)
-	var b: float = lerpf(heights[(iz + 1) * RESOLUTION + ix], heights[(iz + 1) * RESOLUTION + ix + 1], tx)
+	var i: int = iz * width + ix
+	var a: float = lerpf(data[i], data[i + 1], tx)
+	var b: float = lerpf(data[i + width], data[i + width + 1], tx)
 	return lerpf(a, b, tz)
 
 
-## Natural ground before roads and pads: rolling tundra dropping to a flat
-## frozen bay east of the main road (the Shelf's shortcut runs over it).
+## Natural ground before roads and pads: rolling tundra that rises inland to
+## the west and, on the Shelf, drops to a flat frozen bay in the east (the
+## shortcuts run over it).
 func _natural(x: float, z: float) -> float:
 	var h: float = (_noise.get_noise_2d(x, z) * 0.5 + 0.5) * HILL_HEIGHT
+	h += (_relief.get_noise_2d(x, z) * 0.5 + 0.5) * INLAND_RISE * smoothstep(1500.0, -3000.0, x)
 	if region.region == DataTypes.Region.COASTAL_SHELF:
 		# Elliptic bay with a ragged, noise-warped shoreline.
-		var e: float = Vector2((x - 720.0) / 540.0, (z + 980.0) / 880.0).length()
-		e += _noise.get_noise_2d(x * 3.0, z * 3.0) * 0.18
-		h = lerpf(h, -1.5, smoothstep(1.0, 0.85, e))
+		var e: float = Vector2((x - BAY_CENTER.x) / BAY_RADII.x, (z - BAY_CENTER.y) / BAY_RADII.y).length()
+		e += _noise.get_noise_2d(x * 3.0, z * 3.0) * 0.12
+		h = lerpf(h, -1.5, smoothstep(1.0, 0.9, e))
 	return h
 
 
 func _fill_heights() -> void:
-	heights.resize(RESOLUTION * RESOLUTION)
-	colors.resize(RESOLUTION * RESOLUTION)
-	var snow := Color(0.86, 0.9, 0.95)
-	var ice := Color(0.55, 0.68, 0.8)
-	var road_tint: Array[Color] = [Color(0.6, 0.58, 0.55), Color(0.68, 0.7, 0.74), Color(0.72, 0.62, 0.55)]
+	var count: int = width * depth
+	_natural_heights.resize(count)
+	for iz: int in depth:
+		var z: float = origin.z + iz * cell
+		for ix: int in width:
+			_natural_heights[iz * width + ix] = _natural(origin.x + ix * cell, z)
+	heights = _natural_heights.duplicate()
+
+	# Nearest road per sample, stamped segment by segment inside its bounds.
+	var reach: float = ROAD_HALF_WIDTH + ROAD_SHOULDER
+	var road_dist := PackedFloat32Array()
+	road_dist.resize(count)
+	road_dist.fill(INF)
+	var road_height := PackedFloat32Array()
+	road_height.resize(count)
+	var road_kind := PackedByteArray()
+	road_kind.resize(count)
+	for road: RegionRoad in region.roads:
+		var points: PackedVector3Array = road.polyline(region)
+		for pi: int in points.size() - 1:
+			var a := Vector2(points[pi].x, points[pi].z)
+			var b := Vector2(points[pi + 1].x, points[pi + 1].z)
+			var ab: Vector2 = b - a
+			var x0: int = maxi(int(floor((minf(a.x, b.x) - reach - origin.x) / cell)), 0)
+			var x1: int = mini(int(ceil((maxf(a.x, b.x) + reach - origin.x) / cell)), width - 1)
+			var z0: int = maxi(int(floor((minf(a.y, b.y) - reach - origin.z) / cell)), 0)
+			var z1: int = mini(int(ceil((maxf(a.y, b.y) + reach - origin.z) / cell)), depth - 1)
+			for iz: int in range(z0, z1 + 1):
+				var z: float = origin.z + iz * cell
+				for ix: int in range(x0, x1 + 1):
+					var p := Vector2(origin.x + ix * cell, z)
+					var t: float = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+					var closest: Vector2 = a + ab * t
+					var d: float = p.distance_to(closest)
+					var i: int = iz * width + ix
+					if d < reach and d < road_dist[i]:
+						road_dist[i] = d
+						# Flat across, following the ground along the road.
+						road_height[i] = _sample(_natural_heights, closest.x, closest.y)
+						road_kind[i] = road.kind
+
 	var pads: Array[Vector3] = []
 	for node: StringName in region.node_ids():
 		var p: Vector3 = region.node_position(node)
-		p.y = _natural(p.x, p.z)
+		p.y = _sample(_natural_heights, p.x, p.z)
 		pads.append(p)
-	var segments: Array[PackedVector3Array] = []
-	for road: RegionRoad in region.roads:
-		var a: Vector3 = region.node_position(road.from)
-		var b: Vector3 = region.node_position(road.to)
-		a.y = _natural(a.x, a.z)
-		b.y = _natural(b.x, b.z)
-		segments.append(PackedVector3Array([a, b]))
-	for iz: int in RESOLUTION:
-		var z: float = origin.z + iz * cell
-		for ix: int in RESOLUTION:
-			var x: float = origin.x + ix * cell
-			var h: float = _natural(x, z)
-			var color: Color = snow.lerp(ice, clampf(-h / 1.5, 0.0, 1.0))
-			for si: int in segments.size():
-				var seg: PackedVector3Array = segments[si]
-				var ab: Vector2 = Vector2(seg[1].x - seg[0].x, seg[1].z - seg[0].z)
-				var t: float = clampf(Vector2(x - seg[0].x, z - seg[0].z).dot(ab) / ab.length_squared(), 0.0, 1.0)
-				var d: float = Vector2(x - seg[0].x - ab.x * t, z - seg[0].z - ab.y * t).length()
-				if d < ROAD_HALF_WIDTH + ROAD_SHOULDER:
-					var road_h: float = lerpf(seg[0].y, seg[1].y, t)
-					h = lerpf(road_h, h, smoothstep(ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + ROAD_SHOULDER, d))
-					color = road_tint[region.roads[si].kind].lerp(color, smoothstep(ROAD_HALF_WIDTH * 0.5, ROAD_HALF_WIDTH * 1.5, d))
-			for pad: Vector3 in pads:
-				var d: float = Vector2(x - pad.x, z - pad.z).length()
-				if d < PAD_RADIUS + PAD_SHOULDER:
-					h = lerpf(pad.y, h, smoothstep(PAD_RADIUS, PAD_RADIUS + PAD_SHOULDER, d))
-			heights[iz * RESOLUTION + ix] = h
-			colors[iz * RESOLUTION + ix] = color
+
+	colors.resize(count)
+	var snow := Color(0.86, 0.9, 0.95)
+	var ice := Color(0.55, 0.68, 0.8)
+	var road_tint: Array[Color] = [Color(0.6, 0.58, 0.55), Color(0.68, 0.7, 0.74), Color(0.72, 0.62, 0.55)]
+	for i: int in count:
+		var h: float = heights[i]
+		var color: Color = snow.lerp(ice, clampf(-h / 1.5, 0.0, 1.0))
+		var d: float = road_dist[i]
+		if d < reach:
+			h = lerpf(road_height[i], h, smoothstep(ROAD_HALF_WIDTH, reach, d))
+			color = road_tint[road_kind[i]].lerp(color, smoothstep(ROAD_HALF_WIDTH * 0.5, ROAD_HALF_WIDTH * 1.5, d))
+		heights[i] = h
+		colors[i] = color
+	var pad_reach: float = PAD_RADIUS + PAD_SHOULDER
+	for pad: Vector3 in pads:
+		var x0: int = maxi(int(floor((pad.x - pad_reach - origin.x) / cell)), 0)
+		var x1: int = mini(int(ceil((pad.x + pad_reach - origin.x) / cell)), width - 1)
+		var z0: int = maxi(int(floor((pad.z - pad_reach - origin.z) / cell)), 0)
+		var z1: int = mini(int(ceil((pad.z + pad_reach - origin.z) / cell)), depth - 1)
+		for iz: int in range(z0, z1 + 1):
+			for ix: int in range(x0, x1 + 1):
+				var d: float = Vector2(origin.x + ix * cell - pad.x, origin.z + iz * cell - pad.z).length()
+				if d < pad_reach:
+					var i: int = iz * width + ix
+					heights[i] = lerpf(pad.y, heights[i], smoothstep(PAD_RADIUS, pad_reach, d))
 
 
 func _build_terrain(parent: Node3D) -> void:
@@ -126,8 +192,8 @@ func _build_terrain(parent: Node3D) -> void:
 	parent.add_child(body)
 
 	var shape := HeightMapShape3D.new()
-	shape.map_width = RESOLUTION
-	shape.map_depth = RESOLUTION
+	shape.map_width = width
+	shape.map_depth = depth
 	shape.map_data = heights
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
@@ -136,47 +202,62 @@ func _build_terrain(parent: Node3D) -> void:
 	collision.scale = Vector3(cell, 1.0, cell)
 	body.add_child(collision)
 
+	var ground := _material(Color.WHITE, 0.95)
+	ground.vertex_color_use_as_albedo = true
+	for cz: int in range(0, depth - 1, CHUNK):
+		for cx: int in range(0, width - 1, CHUNK):
+			var instance := MeshInstance3D.new()
+			instance.name = "Chunk_%d_%d" % [cx / CHUNK, cz / CHUNK]
+			instance.mesh = _chunk_mesh(cx, cz, mini(CHUNK, width - 1 - cx), mini(CHUNK, depth - 1 - cz), ground)
+			instance.visibility_range_end = VIEW_RANGE
+			body.add_child(instance)
+
+
+func _chunk_mesh(cx: int, cz: int, cells_x: int, cells_z: int, material: Material) -> ArrayMesh:
+	var w: int = cells_x + 1
+	var n: int = w * (cells_z + 1)
 	var verts := PackedVector3Array()
-	verts.resize(RESOLUTION * RESOLUTION)
-	for iz: int in RESOLUTION:
-		for ix: int in RESOLUTION:
-			verts[iz * RESOLUTION + ix] = Vector3(origin.x + ix * cell, heights[iz * RESOLUTION + ix], origin.z + iz * cell)
+	verts.resize(n)
 	var normals := PackedVector3Array()
-	normals.resize(verts.size())
-	for iz: int in RESOLUTION:
-		for ix: int in RESOLUTION:
-			var l: float = heights[iz * RESOLUTION + maxi(ix - 1, 0)]
-			var r: float = heights[iz * RESOLUTION + mini(ix + 1, RESOLUTION - 1)]
-			var d: float = heights[maxi(iz - 1, 0) * RESOLUTION + ix]
-			var u: float = heights[mini(iz + 1, RESOLUTION - 1) * RESOLUTION + ix]
-			normals[iz * RESOLUTION + ix] = Vector3(l - r, 2.0 * cell, d - u).normalized()
+	normals.resize(n)
+	var chunk_colors := PackedColorArray()
+	chunk_colors.resize(n)
+	for lz: int in cells_z + 1:
+		var iz: int = cz + lz
+		for lx: int in w:
+			var ix: int = cx + lx
+			var i: int = iz * width + ix
+			var k: int = lz * w + lx
+			verts[k] = Vector3(origin.x + ix * cell, heights[i], origin.z + iz * cell)
+			var l: float = heights[iz * width + maxi(ix - 1, 0)]
+			var r: float = heights[iz * width + mini(ix + 1, width - 1)]
+			var d: float = heights[maxi(iz - 1, 0) * width + ix]
+			var u: float = heights[mini(iz + 1, depth - 1) * width + ix]
+			normals[k] = Vector3(l - r, 2.0 * cell, d - u).normalized()
+			chunk_colors[k] = colors[i]
 	var indices := PackedInt32Array()
-	indices.resize((RESOLUTION - 1) * (RESOLUTION - 1) * 6)
+	indices.resize(cells_x * cells_z * 6)
 	var k: int = 0
-	for iz: int in RESOLUTION - 1:
-		for ix: int in RESOLUTION - 1:
-			var i: int = iz * RESOLUTION + ix
+	for lz: int in cells_z:
+		for lx: int in cells_x:
+			var i: int = lz * w + lx
 			indices[k] = i
 			indices[k + 1] = i + 1
-			indices[k + 2] = i + RESOLUTION
+			indices[k + 2] = i + w
 			indices[k + 3] = i + 1
-			indices[k + 4] = i + RESOLUTION + 1
-			indices[k + 5] = i + RESOLUTION
+			indices[k + 4] = i + w + 1
+			indices[k + 5] = i + w
 			k += 6
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_COLOR] = chunk_colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var ground := _material(Color.WHITE, 0.95)
-	ground.vertex_color_use_as_albedo = true
-	mesh.surface_set_material(0, ground)
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	body.add_child(instance)
+	mesh.surface_set_material(0, material)
+	return mesh
 
 
 ## The fixed nodes. Slots are filled per run by LocationLayer.

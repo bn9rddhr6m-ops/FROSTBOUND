@@ -13,6 +13,7 @@ var _errors: PackedStringArray = []
 
 func _init() -> void:
 	_check_configs()
+	_expect(not THREATS.enabled, "Світлоїди stay off in the game until the user brings them back")
 	_check_weather()
 	_check_cone()
 	_check_budget()

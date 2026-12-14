@@ -294,6 +294,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Light a hand flare at your feet (outside only).
 func light_flare() -> void:
+	if ThreatDirector.instance == null or not ThreatDirector.instance.is_active():
+		return  # no Світлоїди this game, so no flares
 	if not outside:
 		show_notice("Фальшфеєр палять лише надворі")
 	elif flares <= 0:
@@ -619,7 +621,7 @@ func _update_hint() -> void:
 		elif is_navigating():
 			target = crawler.searchlight.navigator_seat
 			if crawler.searchlight.is_on():
-				lines.append("Миша: наводити прожектор. Світло виганяє Світлоїдів")
+				lines.append("Миша: наводити прожектор")
 			else:
 				lines.append("Прожектор без струму: увімкніть його лінію на щитку")
 		if target != null:

@@ -150,6 +150,8 @@ func _build_seat() -> void:
 	crawler.interior_space.add_child(navigator_seat)
 	var seat_top: Vector3 = box.get_center() + Vector3(0.0, box.size.y * 0.5, 0.0)
 	navigator_seat.sit_position = crawler.interior_space.global_transform * seat_top
+	if crawler.has_furnished_interior():
+		return  # the Seat prop is drawn by CrawlerInterior
 
 	var mesh := BoxMesh.new()
 	mesh.size = box.size
@@ -181,7 +183,11 @@ func _build_turret() -> void:
 	mast.name = "SearchlightMast"
 	mast.mesh = mast_mesh
 	mast.position = Vector3(mount.x, (mount.y + roof) * 0.5 - 0.15, mount.z)
-	add_child(mast)
+	# The KV-4 model has its own yoke on the cab roof; the mast is for the greybox only.
+	if crawler.visuals == null or crawler.visuals.model == null:
+		add_child(mast)
+	else:
+		mast.free()
 	var housing_mesh := CylinderMesh.new()
 	housing_mesh.top_radius = 0.24
 	housing_mesh.bottom_radius = 0.2

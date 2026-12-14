@@ -52,6 +52,8 @@ var pitch: float = 0.0
 var outside: bool = false
 ## Body warmth 0..100, set by the host (VehicleSystems), replicated by HeatSync.
 var warmth: float = MAX_WARMTH
+## Peer carrying this (frozen) player, 0 if none. Set by the host (CargoManager).
+var carried_by: int = 0
 ## Replicated: timestamped state for remote playback (see SnapshotBuffer).
 var net_state: PackedFloat64Array = PackedFloat64Array():
 	set = _set_net_state
@@ -181,6 +183,8 @@ func _server_hatch(to_outside: bool) -> void:
 	if refusal.is_empty():
 		stat_hatch_approved += 1
 		crawler.hatch_used.emit()
+		if crawler.cargo != null:
+			crawler.cargo.on_player_hatch(sender, to_outside)
 	_hatch_result.rpc_id(sender, to_outside, refusal)
 
 
@@ -272,13 +276,62 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _interact() -> void:
-	if outside:
-		if _near_hatch_outside():
-			request_hatch()
+	if carried_by != 0:
 		return
-	var target: Interactable = crawler.driver_seat if is_driving() else _look_target()
-	if target != null:
-		target.interact(self)
+	if outside and _near_hatch_outside():
+		request_hatch()
+		return
+	if is_driving():
+		crawler.driver_seat.interact(self)
+		return
+	var hit: Object = _look_hit()
+	var cargo: CargoManager = crawler.cargo
+	if cargo != null and _hands_full():
+		# Hands full: only the filler and the hatch work, anything else puts the load down.
+		if hit is FuelFiller or hit is Hatch:
+			(hit as Interactable).interact(self)
+		else:
+			cargo.request_drop.rpc_id(1)
+		return
+	if hit is Interactable:
+		(hit as Interactable).interact(self)
+	elif hit is CargoItem and cargo != null:
+		cargo.request_pickup.rpc_id(1, (hit as CargoItem).net_id)
+	elif cargo != null:
+		var mate: Player = _frozen_mate_nearby()
+		if mate != null:
+			cargo.request_carry_teammate.rpc_id(1, mate.get_multiplayer_authority())
+
+
+func _hands_full() -> bool:
+	var cargo: CargoManager = crawler.cargo
+	if cargo == null:
+		return false
+	var me: int = get_multiplayer_authority()
+	return cargo.item_held_by(me) != null or cargo.teammate_carried_by(me) != null
+
+
+func _frozen_mate_nearby() -> Player:
+	for child: Node in get_parent().get_children():
+		var p := child as Player
+		if p != null and p != self and p.is_frozen() and p.carried_by == 0 and p.outside == outside \
+				and p.global_position.distance_to(global_position) < 1.8:
+			return p
+	return null
+
+
+## Owner of a frozen player being carried: ride along with the carrier.
+func _follow_carrier() -> bool:
+	var carrier := get_parent().get_node_or_null(str(carried_by)) as Player
+	if carrier == null:
+		return false
+	if carrier.outside != outside:
+		outside = carrier.outside
+		collision_mask = (Crawler.WORLD_LAYER | Crawler.VEHICLE_LAYER) if outside else Crawler.INTERIOR_LAYER
+	global_position = carrier.global_position + Basis(Vector3.UP, carrier.rotation.y) * Vector3(0.4, 0.0, 0.5)
+	velocity = Vector3.ZERO
+	_reset_inertia()
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -291,6 +344,9 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		_reset_inertia()
 		_send_drive_input()
+		_publish_state()
+		return
+	if carried_by != 0 and _follow_carrier():
 		_publish_state()
 		return
 
@@ -314,6 +370,8 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED if Input.is_action_pressed(&"sprint") else WALK_SPEED
 	if is_frozen():
 		speed *= FROZEN_SPEED_FACTOR
+	if crawler.cargo != null:
+		speed *= crawler.cargo.carry_speed_factor(get_multiplayer_authority())
 	var target := direction * speed
 	_walk_velocity.x = move_toward(_walk_velocity.x, target.x, ACCELERATION * delta)
 	_walk_velocity.z = move_toward(_walk_velocity.z, target.z, ACCELERATION * delta)
@@ -345,16 +403,46 @@ func _send_drive_input() -> void:
 
 ## What the player is looking at inside the interior proxy, if anything.
 func _look_target() -> Interactable:
+	return _look_hit() as Interactable
+
+
+## What the player is looking at: an Interactable (inside) or a CargoItem.
+func _look_hit() -> Object:
 	var eye: Vector3 = global_position + Vector3.UP * EYE_HEIGHT
 	var look: Vector3 = (global_basis * Basis(Vector3.RIGHT, pitch)) * Vector3.FORWARD
-	var query := PhysicsRayQueryParameters3D.create(eye, eye + look * INTERACT_RANGE, Crawler.INTERIOR_LAYER, [get_rid()])
+	var mask: int = (Crawler.WORLD_LAYER | Crawler.VEHICLE_LAYER) if outside else Crawler.INTERIOR_LAYER
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + look * INTERACT_RANGE, mask | CargoItem.LAYER, [get_rid()])
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return null
-	return hit["collider"] as Interactable
+	return hit["collider"]
 
 
 # --- Presentation -----------------------------------------------------------
+
+func _cargo_hint() -> PackedStringArray:
+	var lines: PackedStringArray = []
+	var me: int = get_multiplayer_authority()
+	var item: CargoItem = crawler.cargo.item_held_by(me)
+	if item != null:
+		var line: String = "Несете: %s   E: покласти" % item.describe()
+		if not item.is_lifted():
+			line += "\nВажке: потрібна ще одна людина"
+		lines.append(line)
+		var hit: Object = _look_hit()
+		if hit is FuelFiller:
+			lines.append((hit as FuelFiller).interact_hint(self))
+	elif crawler.cargo.teammate_carried_by(me) != null:
+		lines.append("Несете товариша: до запаленої пічки   E: покласти")
+	else:
+		var hit: Object = _look_hit()
+		if hit is CargoItem:
+			var target := hit as CargoItem
+			lines.append("E: %s %s" % ["підхопити" if target.is_carried() else "підняти", target.describe()])
+		elif not is_driving() and _frozen_mate_nearby() != null:
+			lines.append("E: нести замерзлого товариша")
+	return lines
+
 
 func _process(delta: float) -> void:
 	if outside:
@@ -463,6 +551,10 @@ func _set_net_state(value: PackedFloat64Array) -> void:
 
 func _update_hint() -> void:
 	var lines: PackedStringArray = []
+	if carried_by != 0:
+		lines.append("Вас несуть до пічки")
+	elif crawler.cargo != null:
+		lines.append_array(_cargo_hint())
 	if outside:
 		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
 		if _near_hatch_outside():
@@ -475,7 +567,7 @@ func _update_hint() -> void:
 			lines.append("Ви замерзли: грійтеся біля пічки")
 		elif warmth < 50.0:
 			lines.append("Холодно: тепло %d%%" % roundi(warmth))
-		var target: Interactable = _look_target()
+		var target: Interactable = _look_target() if not _hands_full() else null
 		if is_driving():
 			target = crawler.driver_seat
 			lines.append("W/S: газ і реверс   A/D: поворот   H: гудок")
@@ -531,9 +623,10 @@ func _build_synchronizer() -> void:
 
 	# Warmth is the host's: a second synchronizer with the host as authority.
 	var heat := SceneReplicationConfig.new()
-	var warmth_path := NodePath(".:warmth")
-	heat.add_property(warmth_path)
-	heat.property_set_replication_mode(warmth_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	for property: String in [".:warmth", ".:carried_by"]:
+		var host_path := NodePath(property)
+		heat.add_property(host_path)
+		heat.property_set_replication_mode(host_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
 	var heat_sync := MultiplayerSynchronizer.new()
 	heat_sync.name = "HeatSync"
 	heat_sync.root_path = NodePath("..")

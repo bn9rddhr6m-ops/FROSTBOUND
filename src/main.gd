@@ -21,6 +21,8 @@ extends Node
 ##   --time-scale=N         run the game N times faster (long balance tests)
 ##   --quit-on-result       report and quit 1 s after the match ends
 ##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
+##   --bot-carry=N          local player fetches N fuel cans from outside and pours them in
+##   --bot-rescue           host freezes the first other player, carries them to the stove, thaws them
 ##   --region               play on the region greybox instead of the test range (all peers)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
@@ -66,6 +68,11 @@ var _quit_on_result: bool = false
 var _session: GameSession
 var _run: RunDirector
 var _play_region: bool = false
+var _bot_carry: int = 0
+var _bot_rescue: bool = false
+var _carry_bot: CarryBot
+var _cargo: CargoManager
+var _locations: LocationLayer
 
 
 func _ready() -> void:
@@ -189,6 +196,11 @@ func _start_world() -> void:
 	_crawler.add_child(systems)
 	systems.setup(_crawler, FUEL_CONFIG, GENERATOR_CONFIG, HEAT_CONFIG)
 
+	_cargo = CargoManager.new()
+	_cargo.name = "Cargo"
+	_world.add_child(_cargo)
+	_cargo.setup(_crawler)
+
 	_spawner = MultiplayerSpawner.new()
 	_spawner.name = "PlayerSpawner"
 	_spawner.spawn_function = _spawn_player
@@ -212,10 +224,15 @@ func _start_world() -> void:
 	_world.add_child(_run)
 	_run.setup(region, _session)
 	if terrain != null:
-		var locations := LocationLayer.new()
-		locations.name = "Locations"
-		_world.add_child(locations)
-		locations.setup(region, terrain, _run)
+		_locations = LocationLayer.new()
+		_locations.name = "Locations"
+		_locations.placeholder_loot = false
+		_world.add_child(_locations)
+		_locations.setup(region, terrain, _run)
+	# After the locations, so their loot spots exist when the cargo spawns.
+	_run.plan_changed.connect(_stock_cargo)
+	if _run.plan != null:
+		_stock_cargo(_run.plan)
 	if _bot_restart:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT and multiplayer.is_server():
@@ -224,6 +241,38 @@ func _start_world() -> void:
 	overlay.name = "SessionOverlay"
 	_world.add_child(overlay)
 	overlay.setup(_session)
+
+
+## Host: fresh cargo for a new match: the crawler's own load, and the loot of
+## this run's locations (or the test range's fuel cache).
+func _stock_cargo(_plan: RunState = null) -> void:
+	if not multiplayer.is_server():
+		return
+	_cargo.clear_all()
+	var hull: Vector3 = CRAWLER_CONFIG.hull_size
+	var floor_y: float = CrawlerLayout.floor_top(hull)
+	# A loose scrap crate (it slides when you brake) and a contract crate tied down.
+	var loose := Vector3(CrawlerLayout.cargo_slot_box(hull, 0).get_center().x - 0.2, floor_y + 0.25, -2.6)
+	_cargo.spawn(&"scrap_crate", Transform3D(Basis.IDENTITY, _crawler.local_to_interior(loose)), true)
+	_cargo.spawn_secured(&"seismograph_crate", 1)
+	if _locations != null:
+		var spawned: int = 0
+		for slot_id: StringName in _locations.manifest:
+			for entry: Dictionary in _locations.manifest[slot_id]:
+				var cargo_id: StringName = entry["cargo"]
+				var data: CargoData = ContentLibrary.cargo(cargo_id)
+				if data == null:
+					continue
+				var xf: Transform3D = _locations.spot_transform(slot_id, entry)
+				xf.origin.y += data.size.y * 0.5 + 0.05
+				if _cargo.spawn(cargo_id, xf) != null:
+					spawned += 1
+		print("[cargo] spawned %d loot items" % spawned)
+	else:
+		for offset: Vector3 in TestRange.FUEL_CACHE:
+			var at: Vector3 = _crawler.global_transform * offset
+			at.y = 0.3
+			_cargo.spawn(&"fuel_can_20l", Transform3D(Basis.IDENTITY, at))
 
 
 func _spawn_player(data: Variant) -> Node:
@@ -259,6 +308,17 @@ func _spawn_player(data: Variant) -> Node:
 	if _bot_breaker and local:
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:
 			_crawler.systems.request_cycle_line.rpc_id(1, GENERATOR_CONFIG.lines.find(DataTypes.PowerLine.CABIN_HEATING)))
+	if _bot_rescue and local:
+		var rescue := RescueBot.new()
+		rescue.name = "RescueBot"
+		rescue.player = player
+		add_child(rescue)
+	if _bot_carry > 0 and local:
+		_carry_bot = CarryBot.new()
+		_carry_bot.name = "CarryBot"
+		_carry_bot.player = player
+		_carry_bot.target = _bot_carry
+		add_child(_carry_bot)
 	if _bot_sorties > 0 and local:
 		_sortie_bot = SortieBot.new()
 		_sortie_bot.name = "SortieBot"
@@ -311,6 +371,10 @@ func _handle_cmdline() -> void:
 			_bot_sorties = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--seed="):
 			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
+		elif arg == "--bot-rescue":
+			_bot_rescue = true
+		elif arg.begins_with("--bot-carry="):
+			_bot_carry = arg.get_slice("=", 1).to_int()
 		elif arg == "--region":
 			_play_region = true
 		elif arg == "--quick-start":
@@ -404,6 +468,17 @@ func _report_and_quit() -> void:
 		print("[systems] peer=%d fuel=%.1f cabin=%.1f engine=%s stove=%s levels=%s fuse_trips=%d fuel_out_at=%.0f" % [
 			multiplayer.get_unique_id(), sys.fuel, sys.cabin_temperature, sys.engine_on, sys.stove_lit,
 			sys.levels, sys.fuse_trips, sys.stat_fuel_out_at])
+		var loose_slide: float = 0.0
+		var knocks: int = 0
+		for item: CargoItem in _cargo.items():
+			loose_slide = maxf(loose_slide, item.stat_slide)
+			knocks += item.stat_knocks
+		var fallen: int = _cargo.items().filter(func(i: CargoItem) -> bool: return not i.inside and i.global_position.y < -20.0).size()
+		print("[cargo] peer=%d items=%d fallen=%d held=%d secured=%d poured=%.0f loose_slide_max=%.2f knocks=%d" % [
+			multiplayer.get_unique_id(), _cargo.items().size(), fallen,
+			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_carried()).size(),
+			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_secured()).size(),
+			_cargo.stat_poured_litres, loose_slide, knocks])
 		if multiplayer.is_server():
 			var approved: PackedStringArray = []
 			for p: Player in _session.players():

@@ -25,66 +25,66 @@ check content "$LOG/content.log" "^OK$"
 "$GODOT" --headless --path . --script res://tests/test_systems.gd > "$LOG/systems.log" 2>&1
 check systems "$LOG/systems.log" "^OK$"
 
-timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 
-timeout 60 "$GODOT" --headless --path . -- --host --bot-exit --quit-after=8 > "$LOG/exit.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --bot-exit --quit-after=8 > "$LOG/exit.log" 2>&1
 check bot-exit "$LOG/exit.log" "\[report\].*\(outside, warmth"
 
 # Match loop: drive to the evac beacon, win, start a new match.
-timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/evac.log" 2>&1
+timeout 90 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/evac.log" 2>&1
 check evac-victory "$LOG/evac.log" "^\[session\] phase=RESULT"
 check new-match "$LOG/evac.log" "\[session\] peer=1 phase=PLAYING .*matches=2"
 check horn "$LOG/evac.log" "horns=1"
 
 # Briefing keeps the engine locked.
-timeout 60 "$GODOT" --headless --path . -- --host --bot-drive --quit-after=6 > "$LOG/briefing.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --bot-drive --quit-after=6 > "$LOG/briefing.log" 2>&1
 check briefing-lock "$LOG/briefing.log" "\[report\].*crawler_pos=\(0\.0, [0-9.]+, 0\.0\)"
 
 # Sorties: the host creeps along stop-and-go, the client goes out and back 10 times.
-timeout 120 "$GODOT" --headless --path . -- --host --quick-start --bot-crawl --quit-after=60 > "$LOG/crawl.log" 2>&1 &
+timeout 120 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-crawl --quit-after=60 > "$LOG/crawl.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-sortie=10 --quit-after=80 > "$LOG/sortie.log" 2>&1
+timeout 120 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-sortie=10 --quit-after=80 > "$LOG/sortie.log" 2>&1
 wait "$host_pid"
 check sorties "$LOG/sortie.log" "\[sortie\] finished .*done=10 .*stuck=0 .*falls=0"
 check sorties-host "$LOG/crawl.log" "\[hatch\] approved=\[.*:20\]"
 
 # Two peers: host stays, client steps outside; the host must see it outside.
-timeout 60 "$GODOT" --headless --path . -- --host --quit-after=10 > "$LOG/host.log" 2>&1 &
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --quit-after=10 > "$LOG/host.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-exit --quit-after=14 > "$LOG/client.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-exit --quit-after=14 > "$LOG/client.log" 2>&1
 wait "$host_pid"
 check two-peers "$LOG/host.log" "\[report\].*players=\[.*,.*\(outside, warmth"
 
 # Two peers again: the client quits first and reports how smoothly it saw the crawler.
-timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=14 > "$LOG/host2.log" 2>&1 &
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-drive --quit-after=14 > "$LOG/host2.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-breaker --quit-after=8 > "$LOG/client2.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-breaker --quit-after=8 > "$LOG/client2.log" 2>&1
 wait "$host_pid"
 check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
 check breaker-from-client "$LOG/host2.log" "\[systems\] peer=1 .*fuse_trips=1"
 
 # Cargo: a loose crate slides when the crawler brakes hard; the tied-down one stays.
-timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-brake --quit-after=12 > "$LOG/brake.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-brake --quit-after=12 > "$LOG/brake.log" 2>&1
 check cargo-slides "$LOG/brake.log" "\[cargo\] peer=1 .*secured=1 .*loose_slide_max=([1-9]|0\.[5-9])"
 
 # Cargo: the crawler creeps along, the client (100 ms jitter) fetches 2 cans from outside and pours them in.
-timeout 120 "$GODOT" --headless --path . -- --host --quick-start --bot-crawl --quit-after=50 > "$LOG/carry-host.log" 2>&1 &
+timeout 120 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-crawl --quit-after=50 > "$LOG/carry-host.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-carry=2 --sim-jitter=100 --quit-after=45 > "$LOG/carry.log" 2>&1
+timeout 120 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-carry=2 --sim-jitter=100 --quit-after=45 > "$LOG/carry.log" 2>&1
 wait "$host_pid"
 check carry "$LOG/carry.log" "\[carry\] finished .*done=2 .*stuck=0"
 check carry-poured "$LOG/carry-host.log" "\[cargo\] peer=1 .*fallen=0 .*secured=3 poured=40"
 
 # Rescue: the host carries a frozen client to the stove and it thaws them.
-timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-rescue --quit-after=25 > "$LOG/rescue.log" 2>&1 &
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-rescue --quit-after=25 > "$LOG/rescue.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=30 > "$LOG/rescue-client.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --quit-after=30 > "$LOG/rescue-client.log" 2>&1
 wait "$host_pid"
 check rescue "$LOG/rescue.log" "\[rescue\] carried to the stove, thawed [0-5]\.[0-9] s"
 
@@ -92,29 +92,29 @@ check rescue "$LOG/rescue.log" "\[rescue\] carried to the stove, thawed [0-5]\.[
 timeout 120 "$GODOT" --headless --path . -- --host --region --quick-start --quit-after=16 > "$LOG/loot-host.log" 2>&1 &
 host_pid=$!
 sleep 3
-timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=10 > "$LOG/loot-client.log" 2>&1
+timeout 120 "$GODOT" --headless --path . -- --region --join=127.0.0.1 --quit-after=10 > "$LOG/loot-client.log" 2>&1
 wait "$host_pid"
 check loot-spawned "$LOG/loot-host.log" "\[cargo\] spawned [1-9][0-9]* loot items"
 check loot-on-client "$LOG/loot-client.log" "\[cargo\] peer=[0-9]+ items=[1-9][0-9]+ fallen=0"
 
 # No refuelling: full throttle until the tank runs dry, then the crew freezes.
 # 10x game speed: about 20 game minutes in 2 real minutes.
-timeout 400 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1
+timeout 400 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-drive --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1
 check stall-time "$LOG/stall.log" "fuel ran out at (4[2-9][0-9]|[5-6][0-9][0-9]|7[0-7][0-9]) s"
 check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=false"
 
-# Region greybox: the bot drives the main road on the generated terrain.
-timeout 90 "$GODOT" --headless --path . -- --host --region --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
-check region-locations "$LOG/region.log" "^\[loot\] peer=1 seed=[0-9]+ slots=10 spots=[1-9][0-9]* filled=[1-9]"
+# Default world: the bare landscape. The bot drives the main road on the baked terrain.
+timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
+check landscape-default "$LOG/region.log" "^\[region\] coastal_shelf landscape "
 check region-drive "$LOG/region.log" "^\[region\] peer=1 progress=(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4,}) m"
 check region-grounded "$LOG/region.log" "\[report\].*grounded=true"
 
 # Seeded map: the client rebuilds exactly the host's plan from the seed alone,
 # and a new match gets a new seed.
-timeout 60 "$GODOT" --headless --path . -- --host --seed=42 --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/seed-host.log" 2>&1 &
+timeout 60 "$GODOT" --headless --path . -- --test-range --host --seed=42 --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/seed-host.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=10 > "$LOG/seed-client.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --quit-after=10 > "$LOG/seed-client.log" 2>&1
 wait "$host_pid"
 check seed-host "$LOG/seed-host.log" "^\[run\] peer=1 plans=2 seed=43 "
 check seed-client "$LOG/seed-client.log" "^\[run\] peer=[0-9]+ plans=1 seed=42 "
@@ -139,5 +139,6 @@ if [ -n "$host_loot" ] && [ "$host_loot" = "$client_loot" ]; then
 else
 	echo "FAIL loot-same-layout: host='$host_loot' client='$client_loot'"; fail=1
 fi
+check region-locations "$LOG/loot-host.log" "^\[loot\] peer=1 seed=5 slots=10 spots=[1-9][0-9]* filled=[1-9]"
 
 exit "$fail"

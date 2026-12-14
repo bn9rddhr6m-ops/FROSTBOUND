@@ -607,6 +607,8 @@ func _build_avatar() -> void:
 	_camera.name = "Camera"
 	_camera.fov = 75.0
 	_camera.near = 0.05
+	# Region maps are 12 km long, with mountains on the horizon beyond.
+	_camera.far = 20000.0
 	_head.add_child(_camera)
 
 

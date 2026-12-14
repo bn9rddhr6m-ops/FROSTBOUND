@@ -40,6 +40,7 @@
 | Сторонні компоненти Godot (FreeType, ENet, mbedTLS, HarfBuzz, ICU, Jolt Physics та ін.) | разом із Godot 4.8 | MIT, BSD, zlib, Apache-2.0, FTL тощо (див. `COPYRIGHT.txt` Godot) | різні | `COPYRIGHT.txt` з вихідного коду Godot 4.8; `Engine.get_copyright_info()` | Уся гра | Так |
 | Jolt Physics | вбудований модуль Godot 4.8 | MIT | Jorrit Rouwe | https://github.com/jrouwe/JoltPhysics | Фізика | Так (покривається `COPYRIGHT.txt` Godot) |
 | GodotSteam | — (ще не додано) | перевірити при інтеграції (очікується MIT) | GodotSteam contributors | https://godotsteam.com | Steam-мультиплеєр, досягнення | Так |
+| NumPy, SciPy, Numba (лише інструмент запікання рельєфу `tools/terrain/`, у збірку не входять) | 2.5 / 1.18 / 0.68 | BSD-3-Clause, BSD-3-Clause, BSD-2-Clause | NumPy, SciPy, Numba developers | https://numpy.org/license.html · https://scipy.org · https://numba.pydata.org | Генерують `resources/regions/*_terrain.res` (наші власні дані) | Ні (не розповсюджуються) |
 | Steamworks SDK (`steam_api64.dll` / `libsteam_api.so`) | — (ще не додано) | Steamworks SDK Access Agreement (Valve) | Valve Corporation | https://partner.steamgames.com | Розповсюджується лише через Steam | Ні (умови Valve) |
 
 ## 2. 3D-моделі, текстури, матеріали, HDRI

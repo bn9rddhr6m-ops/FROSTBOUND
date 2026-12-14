@@ -38,6 +38,11 @@ var config: CrawlerConfig
 var interior_space: Node3D
 var driver_seat: Seat
 var hatch: Hatch
+var signals: CrawlerSignals
+## Host only: while true the tracks ignore drive input (briefing, result screen).
+var controls_locked: bool = false
+## Host only: how many times the horn sounded (tests).
+var stat_horns: int = 0
 
 ## Replicated from the host.
 var driver_peer_id: int = 0
@@ -81,6 +86,10 @@ func build(p_config: CrawlerConfig, p_interior: Node3D) -> void:
 
 	_build_chassis_collision()
 	_build_visuals()
+	signals = CrawlerSignals.new()
+	signals.name = "Signals"
+	add_child(signals)
+	signals.build(config.hull_size)
 	_build_interior_proxy()
 	_build_ray_origins()
 	_build_synchronizer()
@@ -133,14 +142,34 @@ func is_grounded() -> bool:
 	return _grounded_contacts > 0
 
 
+## Host only: put the crawler at `xf`, at rest, with nobody driving (new match).
+func reset_to(xf: Transform3D) -> void:
+	if not multiplayer.is_server():
+		return
+	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
+	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+	global_transform = xf
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_prev_velocity = Vector3.ZERO
+	_accel = Vector3.ZERO
+	_release_driver()
+	reset_physics_interpolation()
+
+
 # --- RPCs (host is authoritative) -------------------------------------------
 
 @rpc("any_peer", "call_local", "reliable")
 func request_driver_seat() -> void:
 	if not multiplayer.is_server():
 		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	var player := interior_space.get_node_or_null(str(sender)) as Player
+	if player != null and player.outside:
+		return  # the seat is inside
 	if driver_peer_id == 0:
-		driver_peer_id = multiplayer.get_remote_sender_id()
+		driver_peer_id = sender
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -149,6 +178,22 @@ func request_leave_driver_seat() -> void:
 		return
 	if driver_peer_id == multiplayer.get_remote_sender_id():
 		_release_driver()
+
+
+## Only the driver can sound the horn; the host plays it on every peer.
+@rpc("any_peer", "call_local", "reliable")
+func request_horn() -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != driver_peer_id or signals.is_horn_playing():
+		return
+	stat_horns += 1
+	_play_horn.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _play_horn() -> void:
+	signals.sound_horn()
 
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
@@ -166,7 +211,7 @@ func submit_drive_input(p_throttle: float, p_steer: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
-		if Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
+		if controls_locked or Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
 			throttle = 0.0
 			steer = 0.0
 		_update_host_state(delta)

@@ -22,11 +22,30 @@ check() {  # check <name> <log> <required pattern>
 "$GODOT" --headless --path . --script res://tests/test_content.gd > "$LOG/content.log" 2>&1
 check content "$LOG/content.log" "^OK$"
 
-timeout 60 "$GODOT" --headless --path . -- --host --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 
 timeout 60 "$GODOT" --headless --path . -- --host --bot-exit --quit-after=8 > "$LOG/exit.log" 2>&1
 check bot-exit "$LOG/exit.log" "\[report\].*\(outside, warmth"
+
+# Match loop: drive to the evac beacon, win, start a new match.
+timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/evac.log" 2>&1
+check evac-victory "$LOG/evac.log" "^\[session\] phase=RESULT"
+check new-match "$LOG/evac.log" "\[session\] peer=1 phase=PLAYING .*matches=2"
+check horn "$LOG/evac.log" "horns=1"
+
+# Briefing keeps the engine locked.
+timeout 60 "$GODOT" --headless --path . -- --host --bot-drive --quit-after=6 > "$LOG/briefing.log" 2>&1
+check briefing-lock "$LOG/briefing.log" "\[report\].*crawler_pos=\(0\.0, [0-9.]+, 0\.0\)"
+
+# Sorties: the host creeps along stop-and-go, the client goes out and back 10 times.
+timeout 120 "$GODOT" --headless --path . -- --host --quick-start --bot-crawl --quit-after=60 > "$LOG/crawl.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-sortie=10 --quit-after=80 > "$LOG/sortie.log" 2>&1
+wait "$host_pid"
+check sorties "$LOG/sortie.log" "\[sortie\] finished .*done=10 .*stuck=0 .*falls=0"
+check sorties-host "$LOG/crawl.log" "\[hatch\] approved=\[.*:20\]"
 
 # Two peers: host stays, client steps outside; the host must see it outside.
 timeout 60 "$GODOT" --headless --path . -- --host --quit-after=10 > "$LOG/host.log" 2>&1 &
@@ -37,7 +56,7 @@ wait "$host_pid"
 check two-peers "$LOG/host.log" "\[report\].*players=\[.*,.*\(outside, warmth"
 
 # Two peers again: the client quits first and reports how smoothly it saw the crawler.
-timeout 60 "$GODOT" --headless --path . -- --host --bot-drive --quit-after=14 > "$LOG/host2.log" 2>&1 &
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=14 > "$LOG/host2.log" 2>&1 &
 host_pid=$!
 sleep 2
 timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=8 > "$LOG/client2.log" 2>&1

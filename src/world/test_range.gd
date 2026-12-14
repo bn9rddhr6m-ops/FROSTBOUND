@@ -8,12 +8,17 @@ const SEED: int = 4242
 const SIZE: float = 600.0
 const OBSTACLE_COUNT: int = 45
 const CLEAR_RADIUS: float = 30.0
+## Evac beacon straight ahead of the start (the crawler faces -Z).
+const EVAC_POSITION: Vector3 = Vector3(0.0, 0.0, -160.0)
+## Obstacles keep this far from the straight start-to-beacon lane, m.
+const LANE_HALF_WIDTH: float = 12.0
 
 
 static func build(parent: Node3D) -> void:
 	_build_environment(parent)
 	_build_ground(parent)
 	_build_obstacles(parent)
+	_build_evac_beacon(parent)
 
 
 static func _build_environment(parent: Node3D) -> void:
@@ -79,11 +84,26 @@ static func _build_obstacles(parent: Node3D) -> void:
 		var pos := Vector3(rng.randf_range(-SIZE * 0.4, SIZE * 0.4), 0.0, rng.randf_range(-SIZE * 0.4, SIZE * 0.4))
 		if pos.length() < CLEAR_RADIUS:
 			continue
+		if absf(pos.x) < LANE_HALF_WIDTH and pos.z < 0.0 and pos.z > EVAC_POSITION.z - 30.0:
+			continue
 		var size := Vector3(rng.randf_range(1.0, 5.0), rng.randf_range(0.4, 3.5), rng.randf_range(1.0, 5.0))
 		var block := _box(parent, size, ice)
 		block.position = pos + Vector3(0.0, size.y * 0.4, 0.0)
 		block.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2))
 		placed += 1
+
+
+## A tall mast with a green light: the finish line of the prototype match.
+static func _build_evac_beacon(parent: Node3D) -> void:
+	var mast := _box(parent, Vector3(0.4, 12.0, 0.4), _material(Color(0.25, 0.25, 0.27), 0.6))
+	mast.name = "EvacBeacon"
+	mast.position = EVAC_POSITION + Vector3(8.0, 6.0, 0.0)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.3, 1.0, 0.45)
+	light.light_energy = 8.0
+	light.omni_range = 60.0
+	light.position = Vector3(0.0, 6.5, 0.0)
+	mast.add_child(light)
 
 
 static func _box(parent: Node3D, size: Vector3, material: Material) -> StaticBody3D:

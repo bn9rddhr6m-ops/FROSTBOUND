@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="SessionConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/session_config.gd" id="1_session"]
+
+[resource]
+script = ExtResource("1_session")
+briefing_seconds = 20.0
+evac_radius = 14.0
+freeze_defeat_seconds = 30.0

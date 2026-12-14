@@ -12,6 +12,10 @@ extends CharacterBody3D
 ## through a SnapshotBuffer so remote crew move smoothly, not in 30 Hz steps.
 ## Snapshot extras: [pitch, outside (0/1), warmth].
 ##
+## Hatch: going out or in is a request to the host (`request_hatch`). The host
+## checks distance and crawler speed, then tells the owner to move, so every
+## peer agrees on who is outside.
+##
 ## Inertia (inside only): the body never rides a moving floor, so the crawler's
 ## motion is brought back on purpose. `Crawler.felt_acceleration_at()` gives the
 ## force a real crew member would feel; above `floor_grip` it pushes the player
@@ -35,6 +39,8 @@ const BODY_CENTRE: float = 0.9
 
 ## How close to the hatch you must be to climb back in.
 const HATCH_REACH: float = 2.5
+## Extra distance the host allows, since it sees remote players slightly in the past.
+const HATCH_NET_TOLERANCE: float = 1.5
 ## Body warmth, 0..100. Outside it drains (a full bar lasts ~2 min), inside it recovers.
 const MAX_WARMTH: float = 100.0
 const WARMTH_DRAIN_OUTSIDE: float = MAX_WARMTH / 120.0
@@ -54,6 +60,9 @@ var net_state: PackedFloat64Array = PackedFloat64Array():
 var net_buffer: SnapshotBuffer = SnapshotBuffer.new()
 ## Set by the test harness: when non-zero, overrides driving input (x = throttle, y = steer).
 var autopilot: Vector2 = Vector2.ZERO
+## Set by test bots: walk (sprinting) toward `bot_walk_target` in the body's own space.
+var bot_walk_active: bool = false
+var bot_walk_target: Vector3 = Vector3.ZERO
 
 var crawler: Crawler
 var _spawn_position: Vector3
@@ -72,9 +81,19 @@ var _sway: Vector3 = Vector3.ZERO
 var _sway_speed: Vector3 = Vector3.ZERO
 var _rumble_phase: float = 0.0
 
+## A hatch request is waiting for the host's answer.
+var _hatch_pending: bool = false
+## Short message from the host (e.g. a refused hatch), shown until this time.
+var _notice: String = ""
+var _notice_until_msec: int = 0
+
 ## Test stats.
 var stat_max_stagger: float = 0.0
 var stat_stagger_distance: float = 0.0
+## Host only: hatch transitions this host approved for this player.
+var stat_hatch_approved: int = 0
+## Owner only: times the body fell out of the world outside.
+var stat_falls: int = 0
 
 
 
@@ -122,9 +141,85 @@ func _ready() -> void:
 
 # --- Inside <-> outside -----------------------------------------------------
 
-## Step out through the rear hatch. Local player only.
-func go_outside() -> void:
-	if not is_local() or outside:
+## Ask the host to go through the rear hatch (out if inside, in if outside).
+## Local player only; the answer arrives in `_hatch_result`.
+func request_hatch() -> void:
+	if not is_local() or _hatch_pending or is_driving():
+		return
+	_hatch_pending = true
+	_server_hatch.rpc_id(1, not outside)
+
+
+func is_hatch_pending() -> bool:
+	return _hatch_pending
+
+
+## Host: is this player allowed through the hatch right now? Returns "" if yes,
+## otherwise the reason shown to the player.
+func hatch_refusal(to_outside: bool) -> String:
+	var hull: Vector3 = crawler.config.hull_size
+	if to_outside:
+		var inside_point: Vector3 = crawler.local_to_interior(CrawlerLayout.hatch_inside_point(hull))
+		if global_position.distance_to(inside_point) > HATCH_REACH + HATCH_NET_TOLERANCE:
+			return "Підійдіть ближче до люка"
+		return ""
+	var outside_point: Vector3 = crawler.local_to_world(CrawlerLayout.hatch_outside_point(hull))
+	if global_position.distance_to(outside_point) > HATCH_REACH + HATCH_NET_TOLERANCE:
+		return "Підійдіть ближче до люка"
+	if crawler.speed_kmh() > crawler.config.hatch_entry_max_speed_kmh:
+		return "Машина їде надто швидко, щоб залізти"
+	return ""
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _server_hatch(to_outside: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != get_multiplayer_authority():
+		return
+	var refusal: String = hatch_refusal(to_outside)
+	if refusal.is_empty():
+		stat_hatch_approved += 1
+	_hatch_result.rpc_id(sender, to_outside, refusal)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _hatch_result(to_outside: bool, refusal: String) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or not is_local():
+		return
+	_hatch_pending = false
+	if not refusal.is_empty():
+		show_notice(refusal)
+	elif to_outside:
+		_go_outside()
+	else:
+		_go_inside()
+
+
+func show_notice(text: String, seconds: float = 2.5) -> void:
+	_notice = text
+	_notice_until_msec = Time.get_ticks_msec() + int(seconds * 1000.0)
+
+
+## Back to the cabin spawn point with full warmth (new match). Local player only.
+func reset_for_new_match() -> void:
+	if not is_local():
+		return
+	outside = false
+	collision_mask = Crawler.INTERIOR_LAYER
+	position = _spawn_position
+	rotation = Vector3.ZERO
+	pitch = 0.0
+	velocity = Vector3.ZERO
+	warmth = MAX_WARMTH
+	_hatch_pending = false
+	_reset_inertia()
+	reset_physics_interpolation()
+
+
+func _go_outside() -> void:
+	if outside:
 		return
 	var hull: Vector3 = crawler.config.hull_size
 	outside = true
@@ -137,9 +232,8 @@ func go_outside() -> void:
 	reset_physics_interpolation()
 
 
-## Climb back in through the rear hatch. Local player only.
-func go_inside() -> void:
-	if not is_local() or not outside:
+func _go_inside() -> void:
+	if not outside:
 		return
 	var hull: Vector3 = crawler.config.hull_size
 	outside = false
@@ -171,12 +265,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed(&"interact"):
 		_interact()
+	elif event.is_action_pressed(&"horn") and is_driving():
+		crawler.request_horn.rpc_id(1)
 
 
 func _interact() -> void:
 	if outside:
 		if _near_hatch_outside():
-			go_inside()
+			request_hatch()
 		return
 	var target: Interactable = crawler.driver_seat if is_driving() else _look_target()
 	if target != null:
@@ -205,9 +301,19 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed(&"jump"):
 		velocity.y = JUMP_VELOCITY
 
-	var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
-	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
-	var speed: float = SPRINT_SPEED if Input.is_action_pressed(&"sprint") else WALK_SPEED
+	var direction: Vector3
+	var speed: float
+	if bot_walk_active:
+		var to_target := bot_walk_target - global_position
+		to_target.y = 0.0
+		direction = to_target.normalized() if to_target.length() > 0.3 else Vector3.ZERO
+		if direction != Vector3.ZERO:
+			rotation.y = atan2(-direction.x, -direction.z)
+		speed = SPRINT_SPEED
+	else:
+		var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+		direction = (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
+		speed = SPRINT_SPEED if Input.is_action_pressed(&"sprint") else WALK_SPEED
 	if is_frozen():
 		speed *= FROZEN_SPEED_FACTOR
 	var target := direction * speed
@@ -223,7 +329,8 @@ func _physics_process(delta: float) -> void:
 
 	if outside:
 		if global_position.y < -50.0:
-			go_inside()  # fell off the map: haul them back in
+			stat_falls += 1
+			_go_inside()  # fell out of the world: haul them back in
 	elif position.y < _spawn_position.y - 20.0:
 		# Safety net: should never happen inside a closed hull.
 		position = _spawn_position
@@ -362,15 +469,20 @@ func _update_hint() -> void:
 	if outside:
 		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
 		if _near_hatch_outside():
-			lines.append("E: залізти в машину")
+			if crawler.speed_kmh() > crawler.config.hatch_entry_max_speed_kmh:
+				lines.append("Машина їде надто швидко, щоб залізти")
+			else:
+				lines.append("E: залізти в машину")
 	else:
 		var target: Interactable = _look_target()
 		if is_driving():
 			target = crawler.driver_seat
-			lines.append("W/S: газ і реверс   A/D: поворот")
+			lines.append("W/S: газ і реверс   A/D: поворот   H: гудок")
 		if target != null:
 			lines.append(target.interact_hint(self))
 		lines.append("%d км/год" % roundi(crawler.speed_kmh()))
+	if Time.get_ticks_msec() < _notice_until_msec:
+		lines.append(_notice)
 	_hint.text = "\n".join(lines)
 
 

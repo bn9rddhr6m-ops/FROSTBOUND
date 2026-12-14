@@ -12,10 +12,21 @@ extends Node
 ##   --sim-jitter=MS        fake extra network jitter (0..MS ms) on received snapshots
 ##   --sim-loss=PERCENT     fake packet loss on received snapshots
 ##   --net-naive            old smoothing (chase the latest packet), for comparison
+##   --quick-start          skip the briefing (the match starts at once)
+##   --bot-crawl            bot drives stop-and-go straight ahead (sortie tests)
+##   --bot-evac             bot drives straight to the evac beacon, sounding the horn once
+##   --bot-restart          host starts a new match 2 s after the result screen
+##   --bot-sortie=N         local player does N sorties out of the hatch and back
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
 const CRAWLER_CONFIG: CrawlerConfig = preload("res://resources/crawlers/kv4_mammoth.tres")
+const SESSION_CONFIG: SessionConfig = preload("res://resources/session/mvp_session.tres")
+## --bot-crawl drives stop-and-go: full throttle for CRAWL_PUSH s, then coasts
+## for the rest of CRAWL_PERIOD. Keyboard throttle is all-or-nothing, so this
+## is how a real driver creeps along for crew climbing back in.
+const CRAWL_PERIOD: float = 3.0
+const CRAWL_PUSH: float = 0.4
 
 var _lobby: Control
 var _address_edit: LineEdit
@@ -34,6 +45,13 @@ var _smooth_samples: int = 0
 ## Skip spawn and connection settling before measuring.
 var _measure_after: float = 3.0
 var _bot_exit: bool = false
+var _bot_crawl: bool = false
+var _bot_evac: bool = false
+var _bot_restart: bool = false
+var _bot_sorties: int = 0
+var _sortie_bot: SortieBot
+var _quick_start: bool = false
+var _session: GameSession
 
 
 func _ready() -> void:
@@ -149,6 +167,23 @@ func _start_world() -> void:
 	_world.add_child(_spawner)
 	_spawner.spawn_path = _spawner.get_path_to(_interior)
 
+	var config: SessionConfig = SESSION_CONFIG
+	if _quick_start:
+		config = SESSION_CONFIG.duplicate()
+		config.briefing_seconds = 0.0
+	_session = GameSession.new()
+	_session.name = "GameSession"
+	_world.add_child(_session)
+	_session.setup(config, _crawler, _interior, TestRange.EVAC_POSITION)
+	if _bot_restart:
+		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
+			if phase == GameSession.Phase.RESULT and multiplayer.is_server():
+				get_tree().create_timer(2.0).timeout.connect(_session.advance))
+	var overlay := SessionOverlay.new()
+	overlay.name = "SessionOverlay"
+	_world.add_child(overlay)
+	overlay.setup(_session)
+
 
 func _spawn_player(data: Variant) -> Node:
 	var peer_id: int = data
@@ -157,15 +192,35 @@ func _spawn_player(data: Variant) -> Node:
 	var slot: float = float(peer_id % 4) - 1.5
 	var floor_y: float = CrawlerLayout.floor_top(CRAWLER_CONFIG.hull_size)
 	player.setup(peer_id, _crawler, Vector3(slot * 0.9, floor_y + 0.05, 1.5))
-	if (_bot_drive or _bot_brake) and peer_id == multiplayer.get_unique_id():
+	var local: bool = peer_id == multiplayer.get_unique_id()
+	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
-		if _bot_brake:
+		if _bot_crawl:
+			player.autopilot = Vector2(1.0, 0.0)
+			var pulse := Timer.new()
+			pulse.wait_time = 0.1
+			pulse.autostart = true
+			var clock: Array[float] = [0.0]
+			pulse.timeout.connect(func() -> void:
+				clock[0] = fmod(clock[0] + 0.1, CRAWL_PERIOD)
+				player.autopilot = Vector2(1.0, 0.0) if clock[0] < CRAWL_PUSH else Vector2(0.0, 0.0))
+			player.add_child(pulse)
+		elif _bot_evac:
+			player.autopilot = Vector2(1.0, 0.0)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void: _crawler.request_horn.rpc_id(1))
+		elif _bot_brake:
 			player.autopilot = Vector2(1.0, 0.0)
 			_schedule(player, 7.0, Vector2(-1.0, 0.0))  # hard brake: full reverse
 			_schedule(player, 8.5, Vector2(1.0, 0.6))  # then a tight turn
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
-	if _bot_exit and peer_id == multiplayer.get_unique_id():
-		get_tree().create_timer(1.0).timeout.connect(player.go_outside)
+	if _bot_exit and local:
+		get_tree().create_timer(1.0).timeout.connect(player.request_hatch)
+	if _bot_sorties > 0 and local:
+		_sortie_bot = SortieBot.new()
+		_sortie_bot.name = "SortieBot"
+		_sortie_bot.player = player
+		_sortie_bot.target = _bot_sorties
+		add_child(_sortie_bot)
 	return player
 
 
@@ -202,6 +257,16 @@ func _handle_cmdline() -> void:
 			Crawler.naive_smoothing = true
 		elif arg == "--bot-exit":
 			_bot_exit = true
+		elif arg == "--bot-crawl":
+			_bot_crawl = true
+		elif arg == "--bot-evac":
+			_bot_evac = true
+		elif arg == "--bot-restart":
+			_bot_restart = true
+		elif arg.begins_with("--bot-sortie="):
+			_bot_sorties = arg.get_slice("=", 1).to_int()
+		elif arg == "--quick-start":
+			_quick_start = true
 		elif arg == "--trace":
 			var timer := Timer.new()
 			timer.wait_time = 1.0
@@ -268,6 +333,18 @@ func _report_and_quit() -> void:
 				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
 				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
+		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d reason=%s" % [
+			multiplayer.get_unique_id(), GameSession.Phase.keys()[_session.phase], _session.phase_time,
+			_session.victory, _session.matches_started, _session.result_reason])
+		if _sortie_bot != null:
+			print("[sortie] peer=%d done=%d target=%d stuck=%d refusals=%d falls=%d" % [
+				multiplayer.get_unique_id(), _sortie_bot.done, _sortie_bot.target, _sortie_bot.stuck,
+				_sortie_bot.refusals, _sortie_bot.player.stat_falls])
+		if multiplayer.is_server():
+			var approved: PackedStringArray = []
+			for p: Player in _session.players():
+				approved.append("%s:%d" % [p.name, p.stat_hatch_approved])
+			print("[hatch] approved=[%s] horns=%d" % [", ".join(approved), _crawler.stat_horns])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),
 			_crawler.global_position.snapped(Vector3.ONE * 0.01),

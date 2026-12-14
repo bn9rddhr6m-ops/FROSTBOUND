@@ -26,18 +26,32 @@ static func plan(region: RegionData, run_seed: int, map_rules: MapRules = null) 
 		state.pois[s.id] = poi.id
 		state.states[s.id] = _pick_weighted(poi.state_weights, rng)
 
-	var closable: Array[int] = []
-	for i: int in region.roads.size():
-		var road: RegionRoad = region.roads[i]
-		if road.kind != DataTypes.RoadKind.MAIN and region.is_reachable(RegionData.ENTRY, RegionData.EXIT, i):
-			closable.append(i)
-	if not closable.is_empty() and rng.randf() < map_rules.close_road_chance:
-		state.closed_road = closable[rng.randi_range(0, closable.size() - 1)]
+	# One closure per leg: the half before the outpost, then the half after.
+	for leg: Array in [[RegionData.ENTRY, RegionData.OUTPOST], [RegionData.OUTPOST, RegionData.EXIT]]:
+		var closable: Array[int] = []
+		for i: int in region.roads.size():
+			var road: RegionRoad = region.roads[i]
+			if road.kind == DataTypes.RoadKind.MAIN or not _in_leg(region, road, leg[0], leg[1]):
+				continue
+			var trial: PackedInt32Array = state.closed_roads.duplicate()
+			trial.append(i)
+			if region.is_reachable(RegionData.ENTRY, RegionData.EXIT, trial):
+				closable.append(i)
+		if not closable.is_empty() and rng.randf() < map_rules.close_road_chance:
+			state.closed_roads.append(closable[rng.randi_range(0, closable.size() - 1)])
+	state.closed_roads.sort()
 
 	for road: RegionRoad in region.roads:
 		var pool: Array[WeatherData] = road.sector.weather_pool if road.sector != null else ([] as Array[WeatherData])
 		state.road_weather.append(pool[rng.randi_range(0, pool.size() - 1)].id if not pool.is_empty() else &"")
 	return state
+
+
+## True if the road lies between leg_from and leg_to: reachable from leg_from
+## and leading on to leg_to.
+static func _in_leg(region: RegionData, road: RegionRoad, leg_from: StringName, leg_to: StringName) -> bool:
+	return region.is_reachable(leg_from, road.from) and region.is_reachable(road.to, leg_to) \
+		and road.from != leg_to and road.to != leg_from
 
 
 ## Candidates sorted by id so that load order never changes the result.

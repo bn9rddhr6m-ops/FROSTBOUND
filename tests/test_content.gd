@@ -60,6 +60,14 @@ func _check_map() -> PackedStringArray:
 			if RunPlanner.candidates(region.region, s.family).is_empty():
 				errors.append("region %s: no location for slot %s (%s)" % [
 					region.id, s.id, DataTypes.PoiFamily.keys()[s.family]])
+		var main_m: float = 0.0
+		for road: RegionRoad in region.roads:
+			if road.kind == DataTypes.RoadKind.MAIN:
+				main_m += road.length_m(region)
+		if main_m < 8000.0:
+			errors.append("region %s: main road is only %.0f m, too short for a long run" % [region.id, main_m])
+		print("[map] %s: %.0fx%.0f m, %d slots, %d roads, main road %.1f km" % [
+			region.id, region.size_m.x, region.size_m.y, region.slots.size(), region.roads.size(), main_m / 1000.0])
 		var plans: Dictionary[String, bool] = {}
 		for run_seed: int in range(1, 41):
 			var a: RunState = RunPlanner.plan(region, run_seed, rules)
@@ -70,11 +78,11 @@ func _check_map() -> PackedStringArray:
 				errors.append("region %s: RunState does not survive to_dict/from_dict" % region.id)
 			if a.pois.size() != region.slots.size():
 				errors.append("region %s: seed %d left a slot empty" % [region.id, run_seed])
-			if a.closed_road >= 0:
-				if region.roads[a.closed_road].kind == DataTypes.RoadKind.MAIN:
+			for road_index: int in a.closed_roads:
+				if region.roads[road_index].kind == DataTypes.RoadKind.MAIN:
 					errors.append("region %s: seed %d closed the main road" % [region.id, run_seed])
-				if not region.is_reachable(RegionData.ENTRY, RegionData.EXIT, a.closed_road):
-					errors.append("region %s: seed %d cut off the exit" % [region.id, run_seed])
+			if not region.is_reachable(RegionData.ENTRY, RegionData.EXIT, a.closed_roads):
+				errors.append("region %s: seed %d cut off the exit" % [region.id, run_seed])
 			plans[a.describe().substr(a.describe().find(" region="))] = true
 		if plans.size() < 10:
 			errors.append("region %s: 40 seeds gave only %d different plans" % [region.id, plans.size()])

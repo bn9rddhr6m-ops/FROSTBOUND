@@ -1,17 +1,48 @@
 class_name CrawlerLayout
 extends RefCounted
-## Solid pieces of the crawler body in crawler-local space (forward is -Z).
-## The same list builds the visible hull in the world AND the collision
-## of the interior proxy, so what players see always matches what they walk on.
+## Walkable interior of the two-section KV-4 "Mammoth" in crawler-local space
+## (forward is -Z, metres). The same pieces build the interior visuals AND the
+## collision of the interior proxy, so what players see matches what they walk on.
+##
+## Layout, front to back (see tools/blender/kv4_mammoth/README.md):
+##   cab for two (driver + navigator) -> corridor along the engine bay ->
+##   gangway over the articulation joint -> living module (stove, cargo, breakers)
+##   -> rear hatch 1.2 x 2.0 m.
+##
+## Coordinates are authored in the Blender model's frame (x right, y forward,
+## z up, ground at z = 0) and converted with `_m()`. The physics hull keeps the
+## old role (raycast suspension + chassis box); `hull` arguments are kept for API
+## compatibility but the interior no longer scales with it.
 
-const WALL: float = 0.2
-const FLOOR_THICKNESS: float = 0.4
-## Windshield opening, in crawler-local Y.
-const WINDOW_BOTTOM: float = 0.0
-const WINDOW_TOP: float = 1.0
+const WALL: float = 0.15
+const FLOOR_THICKNESS: float = 0.3
 ## Rear hatch opening.
 const DOOR_WIDTH: float = 1.2
 const DOOR_HEIGHT: float = 2.0
+## Doorways cab -> corridor and gangway -> living module.
+const PASSAGE_HALF_WIDTH: float = 0.65
+const PASSAGE_HEIGHT: float = 2.05
+
+## Where the model's ground (z = 0) and its y = -1.28 m (centre of the tracks)
+## sit in crawler-local space. Ground matches the raycast suspension at rest.
+const MODEL_OFFSET: Vector3 = Vector3(0.0, -2.3, -1.28)
+
+## Model-frame heights and stations (metres).
+const FLOOR_Z: float = 1.75
+## Cab (inside faces).
+const CAB_X: float = 1.95
+const CAB_Y_REAR: float = 4.25
+const CAB_Y_FRONT: float = 6.75
+const CAB_CEIL: float = 3.95
+const WINDSHIELD_BOTTOM: float = 3.12
+const WINDSHIELD_TOP: float = 3.98
+## Corridor + gangway between the sections.
+const CORRIDOR_CEIL: float = 3.8
+## Living module (inside faces).
+const LIV_X: float = 2.0
+const LIV_Y_FRONT: float = -1.3
+const LIV_Y_REAR: float = -10.15
+const LIV_CEIL: float = 4.55
 
 
 class Piece:
@@ -23,74 +54,132 @@ class Piece:
 		glass = p_glass
 
 
-static func floor_top(hull: Vector3) -> float:
-	return -hull.y * 0.5 + FLOOR_THICKNESS
+## Model point (x right, y forward, z up) -> crawler-local point.
+static func _m(x: float, y: float, z: float) -> Vector3:
+	return Vector3(x, z, -y) + MODEL_OFFSET
 
 
-static func pieces(hull: Vector3) -> Array[Piece]:
-	var hx: float = hull.x * 0.5
-	var hy: float = hull.y * 0.5
-	var hz: float = hull.z * 0.5
+## Model-frame box from two corners -> crawler-local AABB.
+static func _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> AABB:
+	var a: Vector3 = _m(minf(x0, x1), maxf(y0, y1), minf(z0, z1))
+	var b: Vector3 = _m(maxf(x0, x1), minf(y0, y1), maxf(z0, z1))
+	return AABB(a, b - a)
+
+
+static func floor_top(_hull: Vector3 = Vector3.ZERO) -> float:
+	return FLOOR_Z + MODEL_OFFSET.y
+
+
+## Wall across the vehicle (constant y) with an opening of half-width `hw`
+## from the floor up to `open_top` (no opening when hw <= 0).
+static func _cross_wall(out: Array[Piece], half_x: float, y0: float, y1: float, ceil_z: float,
+		hw: float, open_top: float) -> void:
+	if hw <= 0.0:
+		out.append(Piece.new(_box(-half_x, half_x, y0, y1, FLOOR_Z, ceil_z)))
+		return
+	out.append(Piece.new(_box(-half_x, -hw, y0, y1, FLOOR_Z, ceil_z)))
+	out.append(Piece.new(_box(hw, half_x, y0, y1, FLOOR_Z, ceil_z)))
+	if open_top < ceil_z:
+		out.append(Piece.new(_box(-hw, hw, y0, y1, open_top, ceil_z)))
+
+
+static func pieces(_hull: Vector3 = Vector3.ZERO) -> Array[Piece]:
 	var t: float = WALL
+	var f0: float = FLOOR_Z - FLOOR_THICKNESS
 	var result: Array[Piece] = []
-	# Floor and roof.
-	result.append(Piece.new(AABB(Vector3(-hx, -hy, -hz), Vector3(hull.x, FLOOR_THICKNESS, hull.z))))
-	result.append(Piece.new(AABB(Vector3(-hx, hy - t, -hz), Vector3(hull.x, t, hull.z))))
-	# Side walls.
-	result.append(Piece.new(AABB(Vector3(-hx, -hy, -hz), Vector3(t, hull.y, hull.z))))
-	result.append(Piece.new(AABB(Vector3(hx - t, -hy, -hz), Vector3(t, hull.y, hull.z))))
-	# Rear wall around the hatch opening (the hatch itself is a separate piece).
-	var dw: float = DOOR_WIDTH * 0.5
-	var fl_rear: float = floor_top(hull)
-	result.append(Piece.new(AABB(Vector3(-hx, -hy, hz - t), Vector3(hx - dw, hull.y, t))))
-	result.append(Piece.new(AABB(Vector3(dw, -hy, hz - t), Vector3(hx - dw, hull.y, t))))
-	result.append(Piece.new(AABB(Vector3(-dw, fl_rear + DOOR_HEIGHT, hz - t), Vector3(DOOR_WIDTH, hy - fl_rear - DOOR_HEIGHT, t))))
-	# Front wall with a windshield opening.
-	result.append(Piece.new(AABB(Vector3(-hx, -hy, -hz), Vector3(hull.x, WINDOW_BOTTOM + hy, t))))
-	result.append(Piece.new(AABB(Vector3(-hx, WINDOW_TOP, -hz), Vector3(hull.x, hy - WINDOW_TOP, t))))
-	result.append(Piece.new(AABB(Vector3(-hx, WINDOW_BOTTOM, -hz + 0.05), Vector3(hull.x, WINDOW_TOP - WINDOW_BOTTOM, 0.08)), true))
-	# Dashboard under the windshield.
-	var fl: float = floor_top(hull)
-	result.append(Piece.new(AABB(Vector3(-hx + t, fl, -hz + t), Vector3(hull.x - 2.0 * t, 0.9, 0.6))))
-	# The stove (rear right corner) is an interactable: see stove_box().
+	var hw: float = PASSAGE_HALF_WIDTH
+	var door_top: float = FLOOR_Z + PASSAGE_HEIGHT
+
+	# --- cab
+	result.append(Piece.new(_box(-CAB_X - t, CAB_X + t, CAB_Y_REAR - t, CAB_Y_FRONT + t, f0, FLOOR_Z)))
+	result.append(Piece.new(_box(-CAB_X - t, CAB_X + t, CAB_Y_REAR - t, CAB_Y_FRONT + t, CAB_CEIL, CAB_CEIL + t)))
+	for s: float in [-1.0, 1.0]:
+		result.append(Piece.new(_box(s * CAB_X, s * (CAB_X + t), CAB_Y_REAR, CAB_Y_FRONT, FLOOR_Z, CAB_CEIL)))
+	# front wall with the windshield
+	var fy0: float = CAB_Y_FRONT
+	var fy1: float = CAB_Y_FRONT + t
+	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0, fy1, FLOOR_Z, WINDSHIELD_BOTTOM)))
+	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0, fy1, WINDSHIELD_TOP, CAB_CEIL)))
+	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0 + 0.04, fy0 + 0.1, WINDSHIELD_BOTTOM, WINDSHIELD_TOP), true))
+	# dashboard under the windshield
+	result.append(Piece.new(_box(-CAB_X, CAB_X, CAB_Y_FRONT - 0.6, CAB_Y_FRONT, FLOOR_Z, FLOOR_Z + 0.9)))
+	# rear wall with the doorway to the corridor
+	_cross_wall(result, CAB_X, CAB_Y_REAR - t, CAB_Y_REAR, CAB_CEIL, hw, door_top)
+
+	# --- corridor along the engine bay + gangway over the joint (one straight tube)
+	var cy0: float = LIV_Y_FRONT + t
+	var cy1: float = CAB_Y_REAR - t
+	result.append(Piece.new(_box(-hw - t, hw + t, cy0, cy1, f0, FLOOR_Z)))
+	result.append(Piece.new(_box(-hw - t, hw + t, cy0, cy1, CORRIDOR_CEIL, CORRIDOR_CEIL + 0.1)))
+	for s: float in [-1.0, 1.0]:
+		result.append(Piece.new(_box(s * hw, s * (hw + t), cy0, cy1, FLOOR_Z, CORRIDOR_CEIL)))
+
+	# --- living module
+	result.append(Piece.new(_box(-LIV_X - t, LIV_X + t, LIV_Y_REAR - t, LIV_Y_FRONT + t, f0, FLOOR_Z)))
+	result.append(Piece.new(_box(-LIV_X - t, LIV_X + t, LIV_Y_REAR - t, LIV_Y_FRONT + t, LIV_CEIL, LIV_CEIL + t)))
+	for s: float in [-1.0, 1.0]:
+		result.append(Piece.new(_box(s * LIV_X, s * (LIV_X + t), LIV_Y_REAR, LIV_Y_FRONT, FLOOR_Z, LIV_CEIL)))
+	_cross_wall(result, LIV_X, LIV_Y_FRONT, LIV_Y_FRONT + t, LIV_CEIL, hw, door_top)
+	# rear wall around the hatch (the hatch itself is a separate piece)
+	_cross_wall(result, LIV_X, LIV_Y_REAR - t, LIV_Y_REAR, LIV_CEIL, DOOR_WIDTH * 0.5, FLOOR_Z + DOOR_HEIGHT)
 	return result
 
 
-## Where the driver seat sits (crawler-local), and its collision size.
-static func driver_seat_box(hull: Vector3) -> AABB:
-	var fl: float = floor_top(hull)
-	return AABB(Vector3(-0.45, fl, -hull.z * 0.5 + 1.4), Vector3(0.9, 0.5, 0.8))
+## Where the driver seat sits (crawler-local), and its collision size. Driver on the left.
+static func driver_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	return _box(-1.35, -0.45, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
+
+
+## Outer bounds of the two sections (crawler-local): tractor with blade, then
+## the living module. For snow shields and similar volumes around the model.
+static func exterior_boxes() -> Array[AABB]:
+	return [
+		_box(-2.6, 2.6, -0.9, 8.1, 0.0, 5.1),
+		_box(-2.9, 2.9, -10.8, -0.9, 0.0, 5.4),
+	]
+
+
+## Navigator seat, right of the driver (crawler-local). From here the
+## navigator aims the roof searchlight (SearchlightControl).
+static func navigator_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	return _box(0.45, 1.35, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
+
+
+## Main searchlight on its yoke at the front right corner of the cab roof
+## (crawler-local); the model's lamp sits exactly here.
+static func searchlight_mount(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(1.75, 6.45, 4.8)
 
 
 ## The closed hatch panel in the rear wall (crawler-local).
-static func hatch_box(hull: Vector3) -> AABB:
-	var fl: float = floor_top(hull)
-	return AABB(Vector3(-DOOR_WIDTH * 0.5, fl, hull.z * 0.5 - WALL), Vector3(DOOR_WIDTH, DOOR_HEIGHT, WALL))
+static func hatch_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	return _box(-DOOR_WIDTH * 0.5, DOOR_WIDTH * 0.5, LIV_Y_REAR - WALL, LIV_Y_REAR, FLOOR_Z, FLOOR_Z + DOOR_HEIGHT)
 
 
 ## Where a player stands after climbing in through the hatch (crawler-local).
-static func hatch_inside_point(hull: Vector3) -> Vector3:
-	return Vector3(0.0, floor_top(hull) + 0.05, hull.z * 0.5 - 1.0)
+static func hatch_inside_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(0.0, LIV_Y_REAR + 1.0, FLOOR_Z + 0.05)
 
 
-## Where a player lands after stepping out of the hatch (crawler-local).
-static func hatch_outside_point(hull: Vector3) -> Vector3:
-	return Vector3(0.0, floor_top(hull), hull.z * 0.5 + 1.2)
+## Where a player lands after stepping out of the hatch: at the foot of the rear steps.
+static func hatch_outside_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(0.0, LIV_Y_REAR - 1.9, 0.4)
 
 
-
-## The stove block, rear right corner (crawler-local).
-static func stove_box(hull: Vector3) -> AABB:
-	var hx: float = hull.x * 0.5
-	var hz: float = hull.z * 0.5
-	return AABB(Vector3(hx - WALL - 1.0, floor_top(hull), hz - WALL - 1.0), Vector3(1.0, 1.1, 1.0))
+## Spawn point `slot` (0..3) on the living-module floor, clear of the cargo slots.
+static func spawn_point(_hull: Vector3, slot: int) -> Vector3:
+	return _m(-1.8 + 0.7 * float(slot % 4), LIV_Y_REAR + 4.4, FLOOR_Z + 0.05)
 
 
-## Breaker switch `index` on the left wall, near the rear (crawler-local).
-static func breaker_switch_box(hull: Vector3, index: int) -> AABB:
-	var hx: float = hull.x * 0.5
-	var z: float = 1.4 + 0.45 * float(index)
-	return AABB(Vector3(-hx + WALL, floor_top(hull) + 1.2, z), Vector3(0.12, 0.3, 0.25))
+## The stove block, rear right corner of the living module (crawler-local).
+static func stove_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	return _box(LIV_X - 1.0, LIV_X, LIV_Y_REAR, LIV_Y_REAR + 1.0, FLOOR_Z, FLOOR_Z + 1.1)
+
+
+## Breaker switch `index` on the living module's left wall, near the gangway door (crawler-local).
+static func breaker_switch_box(_hull: Vector3, index: int) -> AABB:
+	var y: float = LIV_Y_FRONT - 1.0 - 0.45 * float(index)
+	return _box(-LIV_X, -LIV_X + 0.12, y - 0.25, y, FLOOR_Z + 1.2, FLOOR_Z + 1.5)
 
 
 ## Lamp above breaker switch `index` (crawler-local centre).
@@ -105,44 +194,44 @@ static func fuse_lamp_point(hull: Vector3, line_count: int) -> Vector3:
 
 
 ## Ignition key box on the dashboard, right of the driver (crawler-local).
-static func ignition_box(hull: Vector3) -> AABB:
-	var fl: float = floor_top(hull)
-	return AABB(Vector3(0.55, fl + 0.9, -hull.z * 0.5 + WALL + 0.2), Vector3(0.25, 0.15, 0.25))
+static func ignition_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	var y: float = CAB_Y_FRONT - 0.2
+	return _box(-0.3, -0.05, y - 0.25, y, FLOOR_Z + 0.9, FLOOR_Z + 1.05)
 
 
-## Dashboard dial centres (crawler-local), on the dashboard top.
-static func fuel_gauge_point(hull: Vector3) -> Vector3:
-	return Vector3(-0.9, floor_top(hull) + 0.9 + 0.12, -hull.z * 0.5 + WALL + 0.3)
+## Dashboard dial centres (crawler-local), on the dashboard top in front of the driver.
+static func fuel_gauge_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(-0.65, CAB_Y_FRONT - 0.3, FLOOR_Z + 0.9 + 0.12)
 
 
-static func thermometer_point(hull: Vector3) -> Vector3:
-	return Vector3(-1.4, floor_top(hull) + 0.9 + 0.12, -hull.z * 0.5 + WALL + 0.3)
+static func thermometer_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(-1.15, CAB_Y_FRONT - 0.3, FLOOR_Z + 0.9 + 0.12)
 
 
-## Tie-down slots on the cabin floor along the right wall.
+## Tie-down slots on the living-module floor along the right wall, from the stove forward.
 const CARGO_SLOT_COUNT: int = 4
 
 
-static func cargo_slot_box(hull: Vector3, index: int) -> AABB:
-	var hx: float = hull.x * 0.5
-	var z: float = -2.6 + 1.4 * float(index)
-	return AABB(Vector3(hx - WALL - 1.3, floor_top(hull), z - 0.6), Vector3(1.3, 0.05, 1.2))
+static func cargo_slot_box(_hull: Vector3, index: int) -> AABB:
+	var y1: float = LIV_Y_REAR + 1.1 + 1.4 * float(index)
+	return _box(LIV_X - 1.3, LIV_X, y1, y1 + 1.2, FLOOR_Z, FLOOR_Z + 0.05)
 
 
 ## Fuel filler pipe on the rear wall, left of the hatch (crawler-local).
-static func fuel_filler_box(hull: Vector3) -> AABB:
+static func fuel_filler_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
 	var x: float = -DOOR_WIDTH * 0.5 - 0.7
-	return AABB(Vector3(x, floor_top(hull) + 0.8, hull.z * 0.5 - WALL - 0.25), Vector3(0.4, 0.4, 0.25))
+	return _box(x - 0.2, x + 0.2, LIV_Y_REAR, LIV_Y_REAR + 0.25, FLOOR_Z + 0.8, FLOOR_Z + 1.2)
 
 
-## Navigator seat, right of the driver (crawler-local). From here the
-## navigator aims the roof searchlight (SearchlightControl).
-static func navigator_seat_box(hull: Vector3) -> AABB:
-	var fl: float = floor_top(hull)
-	return AABB(Vector3(0.95, fl, -hull.z * 0.5 + 1.4), Vector3(0.9, 0.5, 0.8))
+## Gameplay beacon on the cab roof (matches the amber lamp of the model), crawler-local.
+static func beacon_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(-1.7, 4.45, 4.4)
 
 
-## Searchlight turret on a short mast above the cab roof (crawler-local),
-## high enough to sweep the beam over the hull to the rear.
-static func searchlight_mount(hull: Vector3) -> Vector3:
-	return Vector3(0.0, hull.y * 0.5 + 1.4, -hull.z * 0.5 + 1.6)
+## Warm interior lights (crawler-local): living module centre, cab.
+static func cabin_light_points() -> PackedVector3Array:
+	return PackedVector3Array([
+		_m(0.0, (LIV_Y_FRONT + LIV_Y_REAR) * 0.5, LIV_CEIL - 0.3),
+		_m(0.0, LIV_Y_REAR + 2.0, LIV_CEIL - 0.3),
+		_m(0.0, (CAB_Y_FRONT + CAB_Y_REAR) * 0.5, CAB_CEIL - 0.25),
+	])

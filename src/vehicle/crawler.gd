@@ -29,9 +29,6 @@ const ACCEL_FILTER_TAU: float = 0.08
 ## Extra float index of felt acceleration inside a snapshot.
 const EXTRA_FELT: int = 0
 
-const HULL_COLOR: Color = Color(0.32, 0.27, 0.22)
-const TRACK_COLOR: Color = Color(0.09, 0.09, 0.1)
-const GLASS_COLOR: Color = Color(0.6, 0.75, 0.85, 0.18)
 
 ## Testing only: old behaviour (chase the newest packet) for A/B comparison.
 static var naive_smoothing: bool = false
@@ -42,6 +39,8 @@ var interior_space: Node3D
 var driver_seat: Seat
 var hatch: Hatch
 var signals: CrawlerSignals
+## Model, interior shell and all purely visual animation (tracks, wheels, smoke, lights).
+var visuals: CrawlerVisuals
 ## Host only: while true the tracks ignore drive input (briefing, result screen).
 var controls_locked: bool = false
 ## Host only, set by VehicleSystems: no engine, no drive; extra track force (traction line).
@@ -118,6 +117,11 @@ func interior_to_world(interior_xf: Transform3D) -> Transform3D:
 ## Crawler velocity on this peer (world frame). Valid on clients too.
 func current_velocity() -> Vector3:
 	return _velocity
+
+
+## Crawler angular velocity on this peer (world frame). Valid on clients too.
+func current_angular_velocity() -> Vector3:
+	return _angular_velocity
 
 
 ## Physics-step pose of a crawler-local point in the world (for gameplay, not rendering).
@@ -326,46 +330,10 @@ func _build_chassis_collision() -> void:
 
 
 func _build_visuals() -> void:
-	var visuals := Node3D.new()
+	visuals = CrawlerVisuals.new()
 	visuals.name = "Visuals"
 	add_child(visuals)
-	var hull_material := _material(HULL_COLOR, 0.75, 0.6)
-	var glass_material := _material(GLASS_COLOR, 0.05, 0.0)
-	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces(config.hull_size):
-		visuals.add_child(_box_mesh(piece.box, glass_material if piece.glass else hull_material))
-	visuals.add_child(_box_mesh(CrawlerLayout.driver_seat_box(config.hull_size), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
-	visuals.add_child(_box_mesh(CrawlerLayout.hatch_box(config.hull_size), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
-
-	# Tracks, visual only (physics uses raycasts).
-	var track_material := _material(TRACK_COLOR, 0.95, 0.3)
-	var hx: float = config.hull_size.x * 0.5
-	var hy: float = config.hull_size.y * 0.5
-	var hz: float = config.hull_size.z * 0.5
-	for side: float in [-1.0, 1.0]:
-		var x0: float = hx if side > 0.0 else -hx - 0.7
-		visuals.add_child(_box_mesh(AABB(Vector3(x0, -hy - 0.55, -hz - 0.3), Vector3(0.7, 1.3, config.hull_size.z + 0.6)), track_material))
-
-	# Searchlight on the roof, aimed forward and slightly down.
-	var searchlight := SpotLight3D.new()
-	searchlight.name = "Searchlight"
-	searchlight.position = Vector3(0.0, hy + 0.3, -hz + 0.5)
-	searchlight.rotation_degrees = Vector3(-8.0, 0.0, 0.0)
-	searchlight.light_color = Color(1.0, 0.97, 0.9)
-	searchlight.light_energy = 12.0
-	searchlight.spot_range = 90.0
-	searchlight.spot_angle = 18.0
-	searchlight.shadow_enabled = true
-	visuals.add_child(searchlight)
-
-	# Warm cabin light.
-	var cabin_light := OmniLight3D.new()
-	cabin_light.name = "CabinLight"
-	cabin_light.position = Vector3(0.0, hy - 0.5, 0.0)
-	cabin_light.light_color = Color(1.0, 0.68, 0.35)
-	cabin_light.light_energy = 1.6
-	cabin_light.omni_range = 8.0
-	visuals.add_child(cabin_light)
+	visuals.build(self)
 
 
 func _build_interior_proxy() -> void:
@@ -440,24 +408,6 @@ func _release_driver() -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server() and driver_peer_id == peer_id:
 		_release_driver()
-
-
-static func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
-
-
-static func _box_mesh(box: AABB, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = box.size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.position = box.get_center()
-	return instance
 
 
 static func _box_collision(box: AABB) -> CollisionShape3D:

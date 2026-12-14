@@ -27,6 +27,7 @@ extends Node
 ##   --screenshot=S:PATH    save the local view as PNG after S seconds
 ##   --test-range           small flat test range instead of the region (all peers; fast tests)
 ## Without --region or --test-range the game runs on the bare region landscape.
+##   --chase-cam            view the crawler from an orbiting outside camera (showcase, videos)
 ##   --no-threats           no Світлоїди (balance tests of other systems)
 ##   --threat-now           host sends one Світлоїд from behind the crawler right away
 ##   --bot-navigator        local player takes the navigator seat and keeps the beam on the nearest eater
@@ -84,6 +85,9 @@ var _world_kind: WorldKind = WorldKind.LANDSCAPE
 var _region_start: Vector3 = Vector3.ZERO
 var _bot_carry: int = 0
 var _bot_rescue: bool = false
+var _chase_cam: bool = false
+## Host: spawn slot of each connected peer (peer id -> slot).
+var _spawn_slots: Dictionary = {}
 var _carry_bot: CarryBot
 var _cargo: CargoManager
 var _locations: LocationLayer
@@ -91,6 +95,9 @@ var _weather: Weather
 var _threats: ThreatDirector
 var _bot_navigator: bool = false
 var _bot_flare: bool = false
+## CPU cost per frame, sampled after the settle time (the [perf] report line).
+var _perf_process_ms: PackedFloat32Array = PackedFloat32Array()
+var _perf_physics_ms: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -145,8 +152,8 @@ func _host() -> void:
 		_status.text = "Не вдалося створити гру (порт %d зайнятий?)" % Net.DEFAULT_PORT
 		return
 	_start_world()
-	_spawner.spawn(multiplayer.get_unique_id())
-	multiplayer.peer_connected.connect(func(id: int) -> void: _spawner.spawn(id))
+	_spawn_crew_member(multiplayer.get_unique_id())
+	multiplayer.peer_connected.connect(_spawn_crew_member)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	print("[net] hosting on port %d" % Net.DEFAULT_PORT)
 
@@ -215,6 +222,12 @@ func _start_world() -> void:
 	systems.name = "Systems"
 	_crawler.add_child(systems)
 	systems.setup(_crawler, FUEL_CONFIG, GENERATOR_CONFIG, HEAT_CONFIG)
+	if _chase_cam:
+		var chase := ChaseCamera.new()
+		chase.name = "ChaseCamera"
+		chase.crawler = _crawler
+		_world.add_child(chase)
+		chase.make_current()
 	var searchlight := SearchlightControl.new()
 	searchlight.name = "SearchlightControl"
 	_crawler.add_child(searchlight)
@@ -287,7 +300,8 @@ func _stock_cargo(_plan: RunState = null) -> void:
 	var hull: Vector3 = CRAWLER_CONFIG.hull_size
 	var floor_y: float = CrawlerLayout.floor_top(hull)
 	# A loose scrap crate (it slides when you brake) and a contract crate tied down.
-	var loose := Vector3(CrawlerLayout.cargo_slot_box(hull, 0).get_center().x - 0.2, floor_y + 0.25, -2.6)
+	var slot0: Vector3 = CrawlerLayout.cargo_slot_box(hull, 0).get_center()
+	var loose := Vector3(slot0.x - 0.2, floor_y + 0.25, slot0.z)
 	_cargo.spawn(&"scrap_crate", Transform3D(Basis.IDENTITY, _crawler.local_to_interior(loose)), true)
 	_cargo.spawn_secured(&"seismograph_crate", 1)
 	if _locations != null:
@@ -310,13 +324,22 @@ func _stock_cargo(_plan: RunState = null) -> void:
 			_cargo.spawn(&"fuel_can_20l", Transform3D(Basis.IDENTITY, at))
 
 
+## Host: give the new peer the first free spawn slot (join order; a slot
+## freed by a player who left is reused) and spawn them on every peer.
+func _spawn_crew_member(peer_id: int) -> void:
+	var slot: int = 0
+	while _spawn_slots.values().has(slot):
+		slot += 1
+	_spawn_slots[peer_id] = slot
+	_spawner.spawn({"peer": peer_id, "slot": slot})
+
+
 func _spawn_player(data: Variant) -> Node:
-	var peer_id: int = data
+	var info: Dictionary = data
+	var peer_id: int = info["peer"]
 	var player := Player.new()
-	# Spread spawn points across the cabin floor so players don't overlap.
-	var slot: float = float(peer_id % 4) - 1.5
-	var floor_y: float = CrawlerLayout.floor_top(CRAWLER_CONFIG.hull_size)
-	player.setup(peer_id, _crawler, Vector3(slot * 0.9, floor_y + 0.05, 1.5))
+	# Each slot is its own place on the living-module floor, so players never overlap.
+	player.setup(peer_id, _crawler, CrawlerLayout.spawn_point(CRAWLER_CONFIG.hull_size, int(info["slot"])))
 	var local: bool = peer_id == multiplayer.get_unique_id()
 	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
@@ -374,6 +397,7 @@ func _schedule(player: Player, at: float, drive: Vector2) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_spawn_slots.erase(peer_id)
 	var player := _interior.get_node_or_null(str(peer_id))
 	if player != null:
 		player.queue_free()
@@ -414,6 +438,8 @@ func _handle_cmdline() -> void:
 			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
 		elif arg == "--bot-rescue":
 			_bot_rescue = true
+		elif arg == "--chase-cam":
+			_chase_cam = true
 		elif arg.begins_with("--bot-carry="):
 			_bot_carry = arg.get_slice("=", 1).to_int()
 		elif arg == "--no-threats":
@@ -465,6 +491,13 @@ func _handle_cmdline() -> void:
 
 ## On clients: how much the rendered crawler's acceleration jumps tick to tick.
 ## A heavy crawler's real motion is smooth, so large values mean visible jitter.
+func _process(_delta: float) -> void:
+	if _crawler == null or _measure_after > 0.0:
+		return
+	_perf_process_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_perf_physics_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+
+
 func _physics_process(delta: float) -> void:
 	if _crawler == null or not Net.is_online():
 		return
@@ -541,6 +574,16 @@ func _report_and_quit() -> void:
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_carried()).size(),
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_secured()).size(),
 			_cargo.stat_poured_litres, loose_slide, knocks])
+		if not _perf_process_ms.is_empty():
+			var sorted_process: PackedFloat32Array = _perf_process_ms.duplicate()
+			sorted_process.sort()
+			var sorted_physics: PackedFloat32Array = _perf_physics_ms.duplicate()
+			sorted_physics.sort()
+			print("[perf] peer=%d frames=%d process_ms_p50=%.2f process_ms_p99=%.2f physics_ms_p50=%.2f physics_ms_p99=%.2f players=%d" % [
+				multiplayer.get_unique_id(), sorted_process.size(),
+				sorted_process[sorted_process.size() / 2], sorted_process[int(sorted_process.size() * 0.99)],
+				sorted_physics[sorted_physics.size() / 2], sorted_physics[int(sorted_physics.size() * 0.99)],
+				_session.players().size()])
 		var w: WeatherState = _weather.current()
 		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
 			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,
@@ -555,6 +598,8 @@ func _report_and_quit() -> void:
 			for p: Player in _session.players():
 				approved.append("%s:%d" % [p.name, p.stat_hatch_approved])
 			print("[hatch] approved=[%s] horns=%d" % [", ".join(approved), _crawler.stat_horns])
+		if _crawler.visuals != null:
+			print("[visuals] peer=%d %s" % [multiplayer.get_unique_id(), _crawler.visuals.summary()])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),
 			_crawler.global_position.snapped(Vector3.ONE * 0.01),

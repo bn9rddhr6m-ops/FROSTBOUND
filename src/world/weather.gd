@@ -33,6 +33,9 @@ var _environment: Environment
 var _snow: GPUParticles3D
 var _snow_material: ParticleProcessMaterial
 var _wind_sound: AudioStreamPlayer
+## The hatch just opened: the storm howls in for a moment.
+var _hatch_gust: float = 0.0
+var _was_inside: bool = true
 
 
 func setup(p_timeline: WeatherTimeline, p_session: GameSession, p_crawler: Crawler,
@@ -51,6 +54,7 @@ func setup(p_timeline: WeatherTimeline, p_session: GameSession, p_crawler: Crawl
 		_environment.fog_density = 1.0
 	_build_snow()
 	_build_wind_sound()
+
 	_sample()
 
 
@@ -96,7 +100,13 @@ func _process(_delta: float) -> void:
 	_snow_material.initial_velocity_max = speed * 1.2
 	if _wind_sound != null:
 		var inside: bool = _local_player_inside()
+		if inside != _was_inside:
+			_hatch_gust = 1.0  # we just went through the hatch
+		_was_inside = inside
+		_hatch_gust = move_toward(_hatch_gust, 0.0, _delta / 1.8)
 		var level: float = WIND_VOLUME_INSIDE_DB if inside else WIND_VOLUME_OUTSIDE_DB
+		if inside:
+			level = lerpf(level, WIND_VOLUME_OUTSIDE_DB, _hatch_gust)
 		_wind_sound.volume_db = level + linear_to_db(maxf(0.15 + 0.85 * state.wind, 0.001))
 		_wind_sound.pitch_scale = 0.8 + 0.4 * state.wind + 0.05 * sin(Time.get_ticks_msec() * 0.0007)
 
@@ -144,10 +154,14 @@ func _build_snow() -> void:
 
 	# Flakes vanish when they reach the crawler, so it never snows in the cabin.
 	if crawler != null:
-		var shield := GPUParticlesCollisionBox3D.new()
-		shield.name = "SnowShield"
-		shield.size = crawler.config.hull_size + Vector3(0.2, 0.2, 0.2)
-		crawler.add_child(shield)
+		# One shield per section of the two-section model.
+		var boxes: Array[AABB] = CrawlerLayout.exterior_boxes()
+		for i: int in boxes.size():
+			var shield := GPUParticlesCollisionBox3D.new()
+			shield.name = "SnowShield" if i == 0 else "SnowShield%d" % (i + 1)
+			shield.size = boxes[i].size + Vector3(0.2, 0.2, 0.2)
+			shield.position = boxes[i].get_center()
+			crawler.add_child(shield)
 
 
 func _build_wind_sound() -> void:

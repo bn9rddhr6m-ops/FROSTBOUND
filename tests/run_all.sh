@@ -30,6 +30,8 @@ check threats "$LOG/threats.log" "^OK$"
 
 timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
+# The KV-4 model is loaded and its belts and wheels move with the crawler.
+check crawler-model "$LOG/drive.log" "\[visuals\] peer=1 model=true belts=4 spinners=[1-9][0-9]* .*travel=[1-9]"
 
 timeout 60 "$GODOT" --headless --path . -- --test-range --host --bot-exit --quit-after=8 > "$LOG/exit.log" 2>&1
 check bot-exit "$LOG/exit.log" "\[report\].*\(outside, warmth"
@@ -39,6 +41,7 @@ timeout 90 "$GODOT" --headless --path . -- --test-range --host --quick-start --b
 check evac-victory "$LOG/evac.log" "^\[session\] phase=RESULT"
 check new-match "$LOG/evac.log" "\[session\] peer=1 phase=PLAYING .*matches=2"
 check horn "$LOG/evac.log" "horns=1"
+check result-stats "$LOG/evac.log" "^\[result\] Пройдено: 1[3-6][0-9] м \| Пального в баку: [0-9]+ л \| Вилазок: 0 \| Замерзали: ніхто"
 
 # Briefing keeps the engine locked.
 timeout 60 "$GODOT" --headless --path . -- --test-range --host --bot-drive --quit-after=6 > "$LOG/briefing.log" 2>&1
@@ -156,6 +159,7 @@ sleep 2
 timeout 60 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-navigator --quit-after=24 > "$LOG/beam-client.log" 2>&1
 wait "$host_pid"
 check beam-banishes "$LOG/beam-host.log" "\[threat\] peer=1 .*banished=[1-9][0-9]* hull_drained=0\.[0-2]"
+check cpu-budget "$LOG/beam-host.log" "\[perf\] peer=1 .*process_ms_p50=[0-4]\.[0-9]+ .*physics_ms_p50=[0-4]\."
 check eater-on-client "$LOG/beam-client.log" "\[threat\] peer=[0-9]+ alive=[0-9] seen_max=[1-9]"
 
 # A player outside holds an eater off with a flare.

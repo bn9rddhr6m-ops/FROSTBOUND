@@ -1,0 +1,285 @@
+class_name VehicleSystems
+extends Node3D
+## The crawler's survival triangle: fuel, generator power, heat.
+##
+## The host runs the pure-logic parts (FuelTank, Generator, CabinHeat,
+## BodyHeat) and pushes results into the world: engine on/off and traction
+## into Crawler, warmth into each Player. Clients only see the replicated
+## numbers below and draw them on the gauges and lamps in the cab.
+## Crew use the breaker panel, stove and ignition; each sends a request to the host.
+
+const SYNC_INTERVAL: float = 0.1
+const SEARCHLIGHT_ENERGY_PER_DIVISION: float = 8.0
+const SEARCHLIGHT_RANGE_PER_DIVISION: float = 55.0
+
+var crawler: Crawler
+var fuel_config: FuelConfig
+var generator_config: GeneratorConfig
+var heat_config: HeatConfig
+## Outside temperature, °C. Later set by the sector and weather.
+var ambient: float
+
+## Replicated from the host.
+var fuel: float = 0.0
+var cabin_temperature: float = 0.0
+var levels: PackedInt32Array = PackedInt32Array()
+var fuse_time_left: float = 0.0
+var engine_on: bool = true
+var stove_lit: bool = false
+var fuse_trips: int = 0
+
+## Host only.
+var tank: FuelTank
+var generator: Generator
+var cabin: CabinHeat
+var stat_fuel_out_at: float = -1.0
+var _time: float = 0.0
+
+var _fuel_gauge: DialGauge
+var _thermometer: DialGauge
+var _line_lamps: Array[PanelLamp] = []
+var _fuse_lamp: PanelLamp
+var _stove_light: OmniLight3D
+var _searchlight: SpotLight3D
+
+
+func setup(p_crawler: Crawler, p_fuel: FuelConfig, p_generator: GeneratorConfig, p_heat: HeatConfig) -> void:
+	crawler = p_crawler
+	fuel_config = p_fuel
+	generator_config = p_generator
+	heat_config = p_heat
+	ambient = heat_config.default_ambient
+	crawler.systems = self
+	_searchlight = crawler.get_node_or_null("Visuals/Searchlight") as SpotLight3D
+	reset()
+	_build_interactables()
+	_build_cab_instruments()
+	_build_synchronizer()
+	crawler.hatch_used.connect(_on_hatch_used)
+
+
+## Host: fresh tank, default switches, warm cabin (new match).
+func reset() -> void:
+	if not multiplayer.is_server():
+		return
+	tank = FuelTank.new(fuel_config)
+	generator = Generator.new(generator_config)
+	cabin = CabinHeat.new(heat_config)
+	engine_on = true
+	stove_lit = false
+	stat_fuel_out_at = -1.0
+	_time = 0.0
+	_publish()
+
+
+func line_at(index: int) -> DataTypes.PowerLine:
+	return generator_config.lines[index]
+
+
+func max_per_line() -> int:
+	return generator_config.max_per_line
+
+
+## Divisions a line receives right now (any peer, from replicated state).
+func line_output(line: DataTypes.PowerLine) -> int:
+	var i: int = generator_config.lines.find(line)
+	if i < 0 or not engine_on or fuse_time_left > 0.0 or i >= levels.size():
+		return 0
+	return levels[i]
+
+
+# --- Requests from crew (host decides) ---------------------------------------
+
+@rpc("any_peer", "call_local", "reliable")
+func request_cycle_line(index: int) -> void:
+	if not _accept_request() or index < 0 or index >= generator.line_count():
+		return
+	generator.cycle(index)
+	_publish()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_toggle_stove() -> void:
+	if not _accept_request():
+		return
+	stove_lit = not stove_lit and not tank.is_empty()
+	_publish()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_toggle_engine() -> void:
+	if not _accept_request():
+		return
+	engine_on = not engine_on and not tank.is_empty()
+	_publish()
+
+
+## Only the host acts, and only for crew who are inside.
+func _accept_request() -> bool:
+	if not multiplayer.is_server():
+		return false
+	var player := crawler.interior_space.get_node_or_null(str(multiplayer.get_remote_sender_id())) as Player
+	return player == null or not player.outside
+
+
+# --- Simulation (host) ------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if multiplayer.is_server() and tank != null:
+		_simulate(delta)
+
+
+func _simulate(delta: float) -> void:
+	_time += delta
+	generator.step(delta, engine_on)
+	var rate: float = tank.burn_rate(engine_on, absf(crawler.throttle), generator.divisions_in_use(), stove_lit)
+	tank.step(delta, rate)
+	if tank.is_empty():
+		if engine_on or stove_lit:
+			stat_fuel_out_at = _time
+			print("[systems] fuel ran out at %.0f s: engine stalled" % _time)
+		engine_on = false
+		stove_lit = false
+
+	var heating: int = generator.output(DataTypes.PowerLine.CABIN_HEATING)
+	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit))
+
+	crawler.engine_running = engine_on
+	var traction: int = generator.output(DataTypes.PowerLine.TRACTION_BOOST)
+	crawler.drive_multiplier = 1.0 + generator_config.traction_bonus_per_division * float(traction)
+
+	var stove_point: Vector3 = crawler.local_to_interior(CrawlerLayout.stove_box(crawler.config.hull_size).get_center())
+	for child: Node in crawler.interior_space.get_children():
+		var player := child as Player
+		if player == null:
+			continue
+		var near_stove: bool = stove_lit and not player.outside \
+				and (player.global_position + Vector3.UP * 0.9).distance_to(stove_point) <= heat_config.stove_reach
+		player.warmth = BodyHeat.step(player.warmth, delta,
+				BodyHeat.rate(heat_config, player.outside, cabin.temperature, near_stove))
+	_publish()
+
+
+func _publish() -> void:
+	fuel = tank.fuel
+	cabin_temperature = cabin.temperature
+	levels = generator.levels.duplicate()
+	fuse_time_left = generator.fuse_time_left
+	fuse_trips = generator.trips
+
+
+func _on_hatch_used() -> void:
+	if multiplayer.is_server() and cabin != null:
+		cabin.hatch_used()
+
+
+# --- Presentation (every peer) ----------------------------------------------
+
+func _process(_delta: float) -> void:
+	if _fuel_gauge == null:
+		return
+	_fuel_gauge.set_value(fuel, "Пальне %d л" % roundi(fuel))
+	_thermometer.set_value(cabin_temperature, "Салон %+d °C" % roundi(cabin_temperature))
+	var powered: bool = engine_on and fuse_time_left <= 0.0
+	for i: int in _line_lamps.size():
+		_line_lamps[i].set_on(powered and i < levels.size() and levels[i] > 0)
+	_fuse_lamp.set_on(fuse_time_left > 0.0)
+	_stove_light.visible = stove_lit
+	if _searchlight != null:
+		var beam: int = line_output(DataTypes.PowerLine.SEARCHLIGHT_SONAR)
+		_searchlight.visible = beam > 0
+		_searchlight.light_energy = SEARCHLIGHT_ENERGY_PER_DIVISION * float(beam)
+		_searchlight.spot_range = SEARCHLIGHT_RANGE_PER_DIVISION * float(maxi(beam, 1))
+
+
+# --- Building ---------------------------------------------------------------
+
+func _build_interactables() -> void:
+	var hull: Vector3 = crawler.config.hull_size
+	var stove := Stove.new()
+	stove.name = "Stove"
+	_add_interactable(stove, CrawlerLayout.stove_box(hull))
+	var ignition := Ignition.new()
+	ignition.name = "Ignition"
+	_add_interactable(ignition, CrawlerLayout.ignition_box(hull))
+	for i: int in generator_config.lines.size():
+		var breaker := BreakerSwitch.new()
+		breaker.name = "Breaker%d" % i
+		breaker.index = i
+		_add_interactable(breaker, CrawlerLayout.breaker_switch_box(hull, i))
+
+
+## Collision in the interior proxy, matching box mesh on the crawler.
+func _add_interactable(item: Interactable, box: AABB) -> void:
+	item.crawler = crawler
+	item.collision_layer = Crawler.INTERIOR_LAYER
+	item.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = box.get_center()
+	item.add_child(collision)
+	crawler.interior_space.add_child(item)
+
+	var mesh := BoxMesh.new()
+	mesh.size = box.size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.2, 0.2, 0.22) if item is not Stove else Color(0.12, 0.1, 0.09)
+	material.metallic = 0.7
+	material.roughness = 0.5
+	mesh.material = material
+	var visual := MeshInstance3D.new()
+	visual.name = item.name
+	visual.mesh = mesh
+	visual.position = box.get_center()
+	add_child(visual)
+
+
+func _build_cab_instruments() -> void:
+	var hull: Vector3 = crawler.config.hull_size
+	_fuel_gauge = DialGauge.new()
+	_fuel_gauge.name = "FuelGauge"
+	_fuel_gauge.position = CrawlerLayout.fuel_gauge_point(hull)
+	add_child(_fuel_gauge)
+	_fuel_gauge.build("Пальне", 0.0, fuel_config.capacity, Color(0.9, 0.86, 0.72))
+
+	_thermometer = DialGauge.new()
+	_thermometer.name = "Thermometer"
+	_thermometer.position = CrawlerLayout.thermometer_point(hull)
+	add_child(_thermometer)
+	_thermometer.build("Салон", -40.0, 40.0, Color(0.8, 0.86, 0.9))
+
+	for i: int in generator_config.lines.size():
+		var lamp := PanelLamp.new()
+		lamp.name = "LineLamp%d" % i
+		lamp.position = CrawlerLayout.breaker_lamp_point(hull, i)
+		add_child(lamp)
+		lamp.build(Color(1.0, 0.75, 0.3))
+		_line_lamps.append(lamp)
+	_fuse_lamp = PanelLamp.new()
+	_fuse_lamp.name = "FuseLamp"
+	_fuse_lamp.position = CrawlerLayout.fuse_lamp_point(hull, generator_config.lines.size())
+	add_child(_fuse_lamp)
+	_fuse_lamp.build(Color(1.0, 0.1, 0.05))
+
+	_stove_light = OmniLight3D.new()
+	_stove_light.name = "StoveGlow"
+	_stove_light.light_color = Color(1.0, 0.45, 0.15)
+	_stove_light.light_energy = 1.4
+	_stove_light.omni_range = 4.0
+	_stove_light.position = CrawlerLayout.stove_box(hull).get_center() + Vector3(-0.6, 0.2, 0.0)
+	add_child(_stove_light)
+
+
+func _build_synchronizer() -> void:
+	var replication := SceneReplicationConfig.new()
+	for property: String in [".:fuel", ".:cabin_temperature", ".:levels", ".:fuse_time_left", ".:engine_on", ".:stove_lit", ".:fuse_trips"]:
+		var path := NodePath(property)
+		replication.add_property(path)
+		replication.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sync"
+	sync.replication_config = replication
+	sync.replication_interval = SYNC_INTERVAL
+	add_child(sync)

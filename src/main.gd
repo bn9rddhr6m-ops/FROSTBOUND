@@ -17,6 +17,9 @@ extends Node
 ##   --bot-evac             bot drives straight to the evac beacon, sounding the horn once
 ##   --bot-restart          host starts a new match 2 s after the result screen
 ##   --bot-sortie=N         local player does N sorties out of the hatch and back
+##   --bot-breaker          local player flips the heating switch once after 3 s (trips the fuse)
+##   --time-scale=N         run the game N times faster (long balance tests)
+##   --quit-on-result       report and quit 1 s after the match ends
 ##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
 ##   --region               play on the region greybox instead of the test range (all peers)
 
@@ -24,6 +27,9 @@ const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
 const CRAWLER_CONFIG: CrawlerConfig = preload("res://resources/crawlers/kv4_mammoth.tres")
 const SESSION_CONFIG: SessionConfig = preload("res://resources/session/mvp_session.tres")
+const FUEL_CONFIG: FuelConfig = preload("res://resources/power/fuel_mvp.tres")
+const GENERATOR_CONFIG: GeneratorConfig = preload("res://resources/power/generator_mvp.tres")
+const HEAT_CONFIG: HeatConfig = preload("res://resources/heat/heat_mvp.tres")
 ## Region whose map and seeded content this build plays.
 const REGION_ID: StringName = &"coastal_shelf"
 ## --bot-crawl drives stop-and-go: full throttle for CRAWL_PUSH s, then coasts
@@ -55,6 +61,8 @@ var _bot_restart: bool = false
 var _bot_sorties: int = 0
 var _sortie_bot: SortieBot
 var _quick_start: bool = false
+var _bot_breaker: bool = false
+var _quit_on_result: bool = false
 var _session: GameSession
 var _run: RunDirector
 var _play_region: bool = false
@@ -176,6 +184,10 @@ func _start_world() -> void:
 	_crawler.position = spawn
 	_world.add_child(_crawler)
 	_crawler.build(CRAWLER_CONFIG, _interior)
+	var systems := VehicleSystems.new()
+	systems.name = "Systems"
+	_crawler.add_child(systems)
+	systems.setup(_crawler, FUEL_CONFIG, GENERATOR_CONFIG, HEAT_CONFIG)
 
 	_spawner = MultiplayerSpawner.new()
 	_spawner.name = "PlayerSpawner"
@@ -191,6 +203,10 @@ func _start_world() -> void:
 	_session.name = "GameSession"
 	_world.add_child(_session)
 	_session.setup(config, _crawler, _interior, evac)
+	if _quit_on_result:
+		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
+			if phase == GameSession.Phase.RESULT:
+				get_tree().create_timer(1.0).timeout.connect(_report_and_quit))
 	_run = RunDirector.new()
 	_run.name = "RunDirector"
 	_world.add_child(_run)
@@ -240,6 +256,9 @@ func _spawn_player(data: Variant) -> Node:
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
 	if _bot_exit and local:
 		get_tree().create_timer(1.0).timeout.connect(player.request_hatch)
+	if _bot_breaker and local:
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			_crawler.systems.request_cycle_line.rpc_id(1, GENERATOR_CONFIG.lines.find(DataTypes.PowerLine.CABIN_HEATING)))
 	if _bot_sorties > 0 and local:
 		_sortie_bot = SortieBot.new()
 		_sortie_bot.name = "SortieBot"
@@ -296,6 +315,16 @@ func _handle_cmdline() -> void:
 			_play_region = true
 		elif arg == "--quick-start":
 			_quick_start = true
+		elif arg == "--bot-breaker":
+			_bot_breaker = true
+		elif arg == "--quit-on-result":
+			_quit_on_result = true
+		elif arg.begins_with("--time-scale="):
+			var scale: int = maxi(arg.get_slice("=", 1).to_int(), 1)
+			# Keep the physics step at 1/60 s so the simulation behaves the same.
+			Engine.time_scale = float(scale)
+			Engine.physics_ticks_per_second = 60 * scale
+			Engine.max_physics_steps_per_frame = 8 * scale
 		elif arg == "--trace":
 			var timer := Timer.new()
 			timer.wait_time = 1.0
@@ -364,13 +393,17 @@ func _report_and_quit() -> void:
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
 		if _run != null and _run.plan != null:
 			print("[run] peer=%d plans=%d %s" % [multiplayer.get_unique_id(), _run.plans_built, _run.plan.describe()])
-		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d reason=%s" % [
+		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d match_time=%.0f reason=%s" % [
 			multiplayer.get_unique_id(), GameSession.Phase.keys()[_session.phase], _session.phase_time,
-			_session.victory, _session.matches_started, _session.result_reason])
+			_session.victory, _session.matches_started, _session.match_time, _session.result_reason])
 		if _sortie_bot != null:
 			print("[sortie] peer=%d done=%d target=%d stuck=%d refusals=%d falls=%d" % [
 				multiplayer.get_unique_id(), _sortie_bot.done, _sortie_bot.target, _sortie_bot.stuck,
 				_sortie_bot.refusals, _sortie_bot.player.stat_falls])
+		var sys: VehicleSystems = _crawler.systems
+		print("[systems] peer=%d fuel=%.1f cabin=%.1f engine=%s stove=%s levels=%s fuse_trips=%d fuel_out_at=%.0f" % [
+			multiplayer.get_unique_id(), sys.fuel, sys.cabin_temperature, sys.engine_on, sys.stove_lit,
+			sys.levels, sys.fuse_trips, sys.stat_fuel_out_at])
 		if multiplayer.is_server():
 			var approved: PackedStringArray = []
 			for p: Player in _session.players():

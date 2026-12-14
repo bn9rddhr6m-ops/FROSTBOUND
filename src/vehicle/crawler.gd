@@ -14,6 +14,9 @@ extends RigidBody3D
 ## inertia physically. `felt_acceleration_at()` gives them back the forces a
 ## crew member would feel (braking, turns, slopes, bumps), see Player.
 
+## Host: a crew member passed through the rear hatch (VehicleSystems lets heat out).
+signal hatch_used
+
 const WORLD_LAYER: int = 1 << 0
 const INTERIOR_LAYER: int = 1 << 1
 const VEHICLE_LAYER: int = 1 << 3
@@ -41,6 +44,11 @@ var hatch: Hatch
 var signals: CrawlerSignals
 ## Host only: while true the tracks ignore drive input (briefing, result screen).
 var controls_locked: bool = false
+## Host only, set by VehicleSystems: no engine, no drive; extra track force (traction line).
+var engine_running: bool = true
+var drive_multiplier: float = 1.0
+## Fuel, generator, heat. Attached by whoever builds the match (see main.gd); may be null.
+var systems: VehicleSystems
 ## Host only: how many times the horn sounded (tests).
 var stat_horns: int = 0
 
@@ -211,7 +219,7 @@ func submit_drive_input(p_throttle: float, p_steer: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
-		if controls_locked or Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
+		if controls_locked or not engine_running or Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
 			throttle = 0.0
 			steer = 0.0
 		_update_host_state(delta)
@@ -259,7 +267,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var forward: Vector3 = -xf.basis.z
 	var right: Vector3 = xf.basis.x
 	var ray_length: float = config.suspension_rest_length + config.wheel_radius
-	var drive_per_contact: float = config.max_drive_force / float(config.wheels_per_side)
+	var drive_per_contact: float = config.max_drive_force * drive_multiplier / float(config.wheels_per_side)
 	var forward_speed: float = state.linear_velocity.dot(forward)
 	var coasting: bool = absf(throttle) < 0.05 and absf(steer) < 0.05
 	var drag: float = config.brake_grip if coasting else config.rolling_resistance

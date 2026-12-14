@@ -5,12 +5,13 @@ extends CharacterBody3D
 ## Inside: the body moves in the static interior proxy (see Crawler) and the
 ## avatar is drawn in the world at the matching spot.
 ## Outside: the body moves in world space, on foot in the snow. Sorties are
-## kept short by the cold: warmth drains outside and recovers inside.
+## kept short by the cold: warmth drains outside and recovers inside. The host
+## owns warmth (VehicleSystems applies BodyHeat) and replicates it to everyone.
 ##
 ## Networking: each peer owns its own Player (client-authoritative movement,
 ## fine for co-op). It sends timestamped snapshots; other peers replay them
 ## through a SnapshotBuffer so remote crew move smoothly, not in 30 Hz steps.
-## Snapshot extras: [pitch, outside (0/1), warmth].
+## Snapshot extras: [pitch, outside (0/1)].
 ##
 ## Hatch: going out or in is a request to the host (`request_hatch`). The host
 ## checks distance and crawler speed, then tells the owner to move, so every
@@ -41,10 +42,7 @@ const BODY_CENTRE: float = 0.9
 const HATCH_REACH: float = 2.5
 ## Extra distance the host allows, since it sees remote players slightly in the past.
 const HATCH_NET_TOLERANCE: float = 1.5
-## Body warmth, 0..100. Outside it drains (a full bar lasts ~2 min), inside it recovers.
-const MAX_WARMTH: float = 100.0
-const WARMTH_DRAIN_OUTSIDE: float = MAX_WARMTH / 120.0
-const WARMTH_RECOVER_INSIDE: float = 8.0
+const MAX_WARMTH: float = BodyHeat.MAX_WARMTH
 ## Movement speed multiplier when frozen (warmth at 0).
 const FROZEN_SPEED_FACTOR: float = 0.45
 
@@ -52,7 +50,7 @@ const FROZEN_SPEED_FACTOR: float = 0.45
 var pitch: float = 0.0
 ## Replicated (in net_state): body is in world space (outside the crawler).
 var outside: bool = false
-## Replicated (in net_state): body warmth (see MAX_WARMTH).
+## Body warmth 0..100, set by the host (VehicleSystems), replicated by HeatSync.
 var warmth: float = MAX_WARMTH
 ## Replicated: timestamped state for remote playback (see SnapshotBuffer).
 var net_state: PackedFloat64Array = PackedFloat64Array():
@@ -117,6 +115,7 @@ func setup(peer_id: int, p_crawler: Crawler, spawn_position: Vector3) -> void:
 	_build_avatar()
 	_build_synchronizer()
 	set_multiplayer_authority(peer_id)
+	get_node("HeatSync").set_multiplayer_authority(1)
 
 
 func is_local() -> bool:
@@ -181,6 +180,7 @@ func _server_hatch(to_outside: bool) -> void:
 	var refusal: String = hatch_refusal(to_outside)
 	if refusal.is_empty():
 		stat_hatch_approved += 1
+		crawler.hatch_used.emit()
 	_hatch_result.rpc_id(sender, to_outside, refusal)
 
 
@@ -202,8 +202,11 @@ func show_notice(text: String, seconds: float = 2.5) -> void:
 	_notice_until_msec = Time.get_ticks_msec() + int(seconds * 1000.0)
 
 
-## Back to the cabin spawn point with full warmth (new match). Local player only.
+## Back to the cabin spawn point with full warmth (new match). Called on every
+## peer; the host resets warmth, the owner moves the body.
 func reset_for_new_match() -> void:
+	if multiplayer.is_server():
+		warmth = MAX_WARMTH
 	if not is_local():
 		return
 	outside = false
@@ -212,7 +215,6 @@ func reset_for_new_match() -> void:
 	rotation = Vector3.ZERO
 	pitch = 0.0
 	velocity = Vector3.ZERO
-	warmth = MAX_WARMTH
 	_hatch_pending = false
 	_reset_inertia()
 	reset_physics_interpolation()
@@ -284,10 +286,6 @@ func _physics_process(delta: float) -> void:
 		_apply_remote_snapshot(net_buffer.sample(delta))
 		return
 	_sim_time += delta
-	if outside:
-		warmth = maxf(warmth - WARMTH_DRAIN_OUTSIDE * delta, 0.0)
-	else:
-		warmth = minf(warmth + WARMTH_RECOVER_INSIDE * delta, MAX_WARMTH)
 	if is_driving():
 		global_position = crawler.driver_seat.sit_position
 		velocity = Vector3.ZERO
@@ -444,7 +442,7 @@ func _update_head_sway(delta: float) -> void:
 
 func _publish_state() -> void:
 	net_state = SnapshotBuffer.pack(_sim_time, Transform3D(Basis(Vector3.UP, rotation.y), position),
-			velocity, Vector3.ZERO, PackedFloat64Array([pitch, 1.0 if outside else 0.0, warmth]))
+			velocity, Vector3.ZERO, PackedFloat64Array([pitch, 1.0 if outside else 0.0]))
 
 
 func _apply_remote_snapshot(s: PackedFloat64Array) -> void:
@@ -452,10 +450,9 @@ func _apply_remote_snapshot(s: PackedFloat64Array) -> void:
 		return
 	position = SnapshotBuffer.position_of(s)
 	rotation.y = Basis(SnapshotBuffer.rotation_of(s)).get_euler().y
-	if s.size() > SnapshotBuffer.EXTRA + 2:
+	if s.size() > SnapshotBuffer.EXTRA + 1:
 		pitch = s[SnapshotBuffer.EXTRA]
 		outside = s[SnapshotBuffer.EXTRA + 1] > 0.5
-		warmth = s[SnapshotBuffer.EXTRA + 2]
 
 
 func _set_net_state(value: PackedFloat64Array) -> void:
@@ -474,6 +471,10 @@ func _update_hint() -> void:
 			else:
 				lines.append("E: залізти в машину")
 	else:
+		if is_frozen():
+			lines.append("Ви замерзли: грійтеся біля пічки")
+		elif warmth < 50.0:
+			lines.append("Холодно: тепло %d%%" % roundi(warmth))
 		var target: Interactable = _look_target()
 		if is_driving():
 			target = crawler.driver_seat
@@ -527,6 +528,19 @@ func _build_synchronizer() -> void:
 	sync.replication_config = replication
 	sync.replication_interval = NET_SEND_INTERVAL
 	add_child(sync)
+
+	# Warmth is the host's: a second synchronizer with the host as authority.
+	var heat := SceneReplicationConfig.new()
+	var warmth_path := NodePath(".:warmth")
+	heat.add_property(warmth_path)
+	heat.property_set_replication_mode(warmth_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	var heat_sync := MultiplayerSynchronizer.new()
+	heat_sync.name = "HeatSync"
+	heat_sync.root_path = NodePath("..")
+	heat_sync.replication_config = heat
+	heat_sync.replication_interval = 0.2
+	heat_sync.delta_interval = 0.2
+	add_child(heat_sync)
 
 
 func _build_hud() -> void:

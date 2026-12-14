@@ -91,6 +91,8 @@ func new_match() -> void:
 	if not multiplayer.is_server():
 		return
 	crawler.reset_to(crawler_spawn)
+	if crawler.systems != null:
+		crawler.systems.reset()
 	_reset_players.rpc()
 	_enter(Phase.BRIEFING)
 

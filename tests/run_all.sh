@@ -22,6 +22,9 @@ check() {  # check <name> <log> <required pattern>
 "$GODOT" --headless --path . --script res://tests/test_content.gd > "$LOG/content.log" 2>&1
 check content "$LOG/content.log" "^OK$"
 
+"$GODOT" --headless --path . --script res://tests/test_systems.gd > "$LOG/systems.log" 2>&1
+check systems "$LOG/systems.log" "^OK$"
+
 timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 
@@ -59,9 +62,16 @@ check two-peers "$LOG/host.log" "\[report\].*players=\[.*,.*\(outside, warmth"
 timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=14 > "$LOG/host2.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=8 > "$LOG/client2.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-breaker --quit-after=8 > "$LOG/client2.log" 2>&1
 wait "$host_pid"
 check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
+check breaker-from-client "$LOG/host2.log" "\[systems\] peer=1 .*fuse_trips=1"
+
+# No refuelling: full throttle until the tank runs dry, then the crew freezes.
+# 10x game speed: about 20 game minutes in 2 real minutes.
+timeout 400 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1
+check stall-time "$LOG/stall.log" "fuel ran out at (4[2-9][0-9]|[5-6][0-9][0-9]|7[0-7][0-9]) s"
+check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=false"
 
 # Region greybox: the bot drives the main road on the generated terrain.
 timeout 90 "$GODOT" --headless --path . -- --host --region --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HeatConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/heat_config.gd" id="1_heat"]
+
+[resource]
+script = ExtResource("1_heat")
+start_temperature = 15.0
+default_ambient = -30.0
+loss_time_constant = 300.0
+engine_heat = 0.06
+heating_per_division = 0.08
+stove_heat = 0.12
+hatch_heat_loss = 1.0
+body_drain_outside = 0.833
+body_rate_per_degree = 0.4
+body_comfort_temperature = 5.0
+body_recover_max = 8.0
+body_drain_cold_cabin_max = 0.5
+body_recover_stove = 10.0
+stove_reach = 2.2

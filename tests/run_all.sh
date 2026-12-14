@@ -173,10 +173,10 @@ timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --w
 check blizzard-late "$LOG/weather.log" "\[weather\] peer=1 stage=blizzard visibility=[2-5][0-9] "
 
 # Hull: ramming an ice block dents it; a client patches it with scrap at the workbench.
-timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-ram --quit-after=40 > "$LOG/ram-host.log" 2>&1 &
+timeout 90 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-ram --quit-after=40 > "$LOG/ram-host.log" 2>&1 &
 host_pid=$!
 sleep 2
-timeout 90 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-repair --quit-after=34 > "$LOG/ram-client.log" 2>&1
+timeout 90 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-repair --quit-after=34 > "$LOG/ram-client.log" 2>&1
 wait "$host_pid"
 check ram-damage "$LOG/ram-host.log" "^\[hull\] impact at [0-9.]+ m/s lost: -[3-5][0-9]%"
 check scrap-repair "$LOG/ram-host.log" "\[hull\] peer=1 integrity=[7-9][0-9] impacts=1 repairs=1"

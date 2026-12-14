@@ -81,6 +81,8 @@ var _region_start: Vector3 = Vector3.ZERO
 var _bot_carry: int = 0
 var _bot_rescue: bool = false
 var _chase_cam: bool = false
+## Host: spawn slot of each connected peer (peer id -> slot).
+var _spawn_slots: Dictionary = {}
 var _carry_bot: CarryBot
 var _cargo: CargoManager
 var _locations: LocationLayer
@@ -142,8 +144,8 @@ func _host() -> void:
 		_status.text = "Не вдалося створити гру (порт %d зайнятий?)" % Net.DEFAULT_PORT
 		return
 	_start_world()
-	_spawner.spawn(multiplayer.get_unique_id())
-	multiplayer.peer_connected.connect(func(id: int) -> void: _spawner.spawn(id))
+	_spawn_crew_member(multiplayer.get_unique_id())
+	multiplayer.peer_connected.connect(_spawn_crew_member)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	print("[net] hosting on port %d" % Net.DEFAULT_PORT)
 
@@ -313,11 +315,22 @@ func _stock_cargo(_plan: RunState = null) -> void:
 			_cargo.spawn(&"fuel_can_20l", Transform3D(Basis.IDENTITY, at))
 
 
+## Host: give the new peer the first free spawn slot (join order; a slot
+## freed by a player who left is reused) and spawn them on every peer.
+func _spawn_crew_member(peer_id: int) -> void:
+	var slot: int = 0
+	while _spawn_slots.values().has(slot):
+		slot += 1
+	_spawn_slots[peer_id] = slot
+	_spawner.spawn({"peer": peer_id, "slot": slot})
+
+
 func _spawn_player(data: Variant) -> Node:
-	var peer_id: int = data
+	var info: Dictionary = data
+	var peer_id: int = info["peer"]
 	var player := Player.new()
-	# Spread spawn points across the living-module floor so players don't overlap.
-	player.setup(peer_id, _crawler, CrawlerLayout.spawn_point(CRAWLER_CONFIG.hull_size, peer_id % 4))
+	# Each slot is its own place on the living-module floor, so players never overlap.
+	player.setup(peer_id, _crawler, CrawlerLayout.spawn_point(CRAWLER_CONFIG.hull_size, int(info["slot"])))
 	var local: bool = peer_id == multiplayer.get_unique_id()
 	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
@@ -375,6 +388,7 @@ func _schedule(player: Player, at: float, drive: Vector2) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_spawn_slots.erase(peer_id)
 	var player := _interior.get_node_or_null(str(peer_id))
 	if player != null:
 		player.queue_free()

@@ -130,6 +130,18 @@ static func driver_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
 	return _box(-1.35, -0.45, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
 
 
+## Navigator seat, right of the driver (crawler-local). From here the
+## navigator aims the roof searchlight (SearchlightControl).
+static func navigator_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
+	return _box(0.45, 1.35, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
+
+
+## Main searchlight on its yoke at the front right corner of the cab roof
+## (crawler-local); the model's lamp sits exactly here.
+static func searchlight_mount(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(1.75, 6.45, 4.8)
+
+
 ## The closed hatch panel in the rear wall (crawler-local).
 static func hatch_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
 	return _box(-DOOR_WIDTH * 0.5, DOOR_WIDTH * 0.5, LIV_Y_REAR - WALL, LIV_Y_REAR, FLOOR_Z, FLOOR_Z + DOOR_HEIGHT)

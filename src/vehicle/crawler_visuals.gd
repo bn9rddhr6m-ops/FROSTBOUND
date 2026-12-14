@@ -41,14 +41,14 @@ var _spinners: Array[Dictionary] = []
 var _smoke: Array[GPUParticles3D] = []
 var _beacons: Array[OmniLight3D] = []
 var _time: float = 0.0
-var _shake_root: Node3D
+var _root: Node3D
 
 
 func build(p_crawler: Crawler) -> void:
 	crawler = p_crawler
-	_shake_root = Node3D.new()
-	_shake_root.name = "Shake"
-	add_child(_shake_root)
+	_root = Node3D.new()
+	_root.name = "ModelRoot"
+	add_child(_root)
 	_build_model()
 	_build_interior()
 	if searchlight == null:  # model missing: keep the crew's searchlight working
@@ -62,6 +62,17 @@ func build(p_crawler: Crawler) -> void:
 		add_child(searchlight)
 
 
+## One-line state for test logs: model loaded, belts, spinners, mean belt travel.
+func summary() -> String:
+	var travel: float = 0.0
+	for key: String in belt_travel:
+		travel += absf(float(belt_travel[key]))
+	if not belt_travel.is_empty():
+		travel /= belt_travel.size()
+	return "model=%s belts=%d spinners=%d lights=%d travel=%.1f" % [
+		model != null, _belts.size(), _spinners.size(), _beacons.size(), travel]
+
+
 # --- building ---------------------------------------------------------------
 
 func _build_model() -> void:
@@ -72,7 +83,7 @@ func _build_model() -> void:
 	model = scene.instantiate() as Node3D
 	model.name = "Model"
 	model.position = CrawlerLayout.MODEL_OFFSET
-	_shake_root.add_child(model)
+	_root.add_child(model)
 	var link_mesh: Mesh = null
 	var markers: Array[Node3D] = []
 	for node: Node in model.find_children("*", "Node3D", true, false):
@@ -246,7 +257,7 @@ func _build_interior() -> void:
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var interior := Node3D.new()
 	interior.name = "Interior"
-	_shake_root.add_child(interior)
+	_root.add_child(interior)
 	var floor_top: float = CrawlerLayout.floor_top()
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces():
 		var material: StandardMaterial3D = wall_material
@@ -256,6 +267,7 @@ func _build_interior() -> void:
 			material = floor_material
 		interior.add_child(_box_mesh(piece.box, material))
 	interior.add_child(_box_mesh(CrawlerLayout.driver_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
+	interior.add_child(_box_mesh(CrawlerLayout.navigator_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
 	interior.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
 	for i: int in CrawlerLayout.cabin_light_points().size():
 		var light := OmniLight3D.new()
@@ -264,7 +276,11 @@ func _build_interior() -> void:
 		light.light_color = Color(1.0, 0.68, 0.35)
 		light.light_energy = 1.4
 		light.omni_range = 6.5
-		interior.add_child(light)
+		# The first one is the main cabin light other systems look up (Visuals/CabinLight).
+		if i == 0:
+			add_child(light)
+		else:
+			interior.add_child(light)
 
 
 # --- animation --------------------------------------------------------------
@@ -301,7 +317,10 @@ func _physics_process(delta: float) -> void:
 		smoke.amount_ratio = lerpf(0.25, 1.0, load)
 	# Rotating amber beacons read as a pulse from any side.
 	for i: int in _beacons.size():
-		_beacons[i].light_energy = 1.2 * maxf(0.0, sin(_time * 7.0 + float(i) * 1.7)) if engine_on else 0.0
+		# Never fully off while running: a light that switches on and off changes
+		# the set of lights per mesh, and the snow around flashes as a whole.
+		var pulse: float = pow(0.5 + 0.5 * sin(_time * 7.0 + float(i) * 1.7), 4.0)
+		_beacons[i].light_energy = (0.1 + 0.9 * pulse) if engine_on else 0.0
 
 
 func _update_belts() -> void:

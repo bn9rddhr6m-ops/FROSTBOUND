@@ -499,6 +499,8 @@ func _report_and_quit() -> void:
 			for p: Player in _session.players():
 				approved.append("%s:%d" % [p.name, p.stat_hatch_approved])
 			print("[hatch] approved=[%s] horns=%d" % [", ".join(approved), _crawler.stat_horns])
+		if _crawler.visuals != null:
+			print("[visuals] peer=%d %s" % [multiplayer.get_unique_id(), _crawler.visuals.summary()])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),
 			_crawler.global_position.snapped(Vector3.ONE * 0.01),

@@ -8,8 +8,8 @@ const BEACON_COLOR: Color = Color(1.0, 0.55, 0.12)
 ## Flash period and how long the light stays on in each period, s.
 const FLASH_PERIOD: float = 1.2
 const FLASH_ON: float = 0.25
-const BEACON_RANGE: float = 45.0
-const BEACON_ENERGY: float = 6.0
+const BEACON_RANGE: float = 35.0
+const BEACON_ENERGY: float = 3.0
 
 var _beacon_light: OmniLight3D
 var _beacon_material: StandardMaterial3D
@@ -64,6 +64,8 @@ func is_horn_playing() -> bool:
 
 func _process(delta: float) -> void:
 	_time = fmod(_time + delta, FLASH_PERIOD)
-	var on: bool = _time < FLASH_ON
-	_beacon_light.light_energy = BEACON_ENERGY if on else 0.0
-	_beacon_material.emission_energy_multiplier = 4.0 if on else 0.2
+	# Quick rise, softer fall: a hard on/off reads as the picture flickering.
+	# Never exactly 0, so the light stays in the per-mesh light lists.
+	var flash: float = smoothstep(0.0, 0.06, _time) * (1.0 - smoothstep(FLASH_ON * 0.5, FLASH_ON + 0.25, _time))
+	_beacon_light.light_energy = maxf(BEACON_ENERGY * flash, 0.02)
+	_beacon_material.emission_energy_multiplier = lerpf(0.2, 4.0, flash)

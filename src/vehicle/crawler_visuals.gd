@@ -42,6 +42,11 @@ var _smoke: Array[GPUParticles3D] = []
 var _beacons: Array[OmniLight3D] = []
 var _time: float = 0.0
 var _root: Node3D
+## The living module's half of the model, bent about the hitch (Crawler.articulation).
+var _rear_body: Node3D
+var _rear_body_rest: Transform3D
+## Interior shell pieces of the living module, bent with it.
+var _interior_rear: Node3D
 
 
 func build(p_crawler: Crawler) -> void:
@@ -69,8 +74,9 @@ func summary() -> String:
 		travel += absf(float(belt_travel[key]))
 	if not belt_travel.is_empty():
 		travel /= belt_travel.size()
-	return "model=%s belts=%d spinners=%d lights=%d travel=%.1f" % [
-		model != null, _belts.size(), _spinners.size(), _beacons.size(), travel]
+	return "model=%s belts=%d spinners=%d lights=%d travel=%.1f hitch_yaw=%.1f hitch_pitch=%.1f" % [
+		model != null, _belts.size(), _spinners.size(), _beacons.size(), travel,
+		rad_to_deg(crawler.articulation.yaw), rad_to_deg(crawler.articulation.pitch)]
 
 
 # --- building ---------------------------------------------------------------
@@ -96,6 +102,9 @@ func _build_model() -> void:
 				_add_spinner(node as Node3D)
 		elif n.contains("_Light") or n.contains("_ExhaustTop"):
 			markers.append(node as Node3D)
+	_rear_body = model.find_child("Rear_Body", true, false) as Node3D
+	if _rear_body != null:
+		_rear_body_rest = _rear_body.transform
 	if link_mesh != null:
 		_build_belts(link_mesh)
 	for marker: Node3D in markers:
@@ -135,7 +144,13 @@ func _build_belts(link_mesh: Mesh) -> void:
 			inst.name = "%s_Belt_%s" % [unit, "L" if side < 0.0 else "R"]
 			inst.multimesh = mm
 			inst.visibility_range_end = TRACK_VISIBILITY_RANGE
-			model.add_child(inst)
+			if unit == "Rear" and _rear_body != null:
+				# Belt links are laid out in model space; under the bending body
+				# undo its rest offset so they still land on its wheels.
+				_rear_body.add_child(inst)
+				inst.transform = _rear_body_rest.affine_inverse()
+			else:
+				model.add_child(inst)
 			var key: String = unit + ("_L" if side < 0.0 else "_R")
 			belt_travel[key] = 0.0
 			_belts.append({"mm": mm, "pts": pts, "len": lengths, "x": side * float(data["x"]),
@@ -258,6 +273,9 @@ func _build_interior() -> void:
 	var interior := Node3D.new()
 	interior.name = "Interior"
 	_root.add_child(interior)
+	_interior_rear = Node3D.new()
+	_interior_rear.name = "InteriorRear"
+	_root.add_child(_interior_rear)
 	var floor_top: float = CrawlerLayout.floor_top()
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces():
 		var material: StandardMaterial3D = wall_material
@@ -265,10 +283,11 @@ func _build_interior() -> void:
 			continue  # the model's own windshield is visible from inside
 		if absf(piece.box.end.y - floor_top) < 0.01:
 			material = floor_material
-		interior.add_child(_box_mesh(piece.box, material))
+		var parent: Node3D = _interior_rear if CrawlerLayout.in_rear_section(piece.box.get_center()) else interior
+		parent.add_child(_box_mesh(piece.box, material))
 	interior.add_child(_box_mesh(CrawlerLayout.driver_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
 	interior.add_child(_box_mesh(CrawlerLayout.navigator_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
-	interior.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
+	_interior_rear.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
 	for i: int in CrawlerLayout.cabin_light_points().size():
 		var light := OmniLight3D.new()
 		light.name = "CabinLight" if i == 0 else "CabinLight%d" % i
@@ -279,6 +298,8 @@ func _build_interior() -> void:
 		# The first one is the main cabin light other systems look up (Visuals/CabinLight).
 		if i == 0:
 			add_child(light)
+		elif CrawlerLayout.in_rear_section(light.position):
+			_interior_rear.add_child(light)
 		else:
 			interior.add_child(light)
 
@@ -306,6 +327,7 @@ func _physics_process(delta: float) -> void:
 	for key: String in belt_travel:
 		belt_travel[key] = float(belt_travel[key]) + float(speeds.get(key, forward)) * delta
 	_update_belts()
+	_bend_rear()
 	for s: Dictionary in _spinners:
 		var node: Node3D = s["node"]
 		var angle: float = -float(belt_travel.get(s["track"], 0.0)) / float(s["radius"])
@@ -321,6 +343,14 @@ func _physics_process(delta: float) -> void:
 		# the set of lights per mesh, and the snow around flashes as a whole.
 		var pulse: float = pow(0.5 + 0.5 * sin(_time * 7.0 + float(i) * 1.7), 4.0)
 		_beacons[i].light_energy = (0.1 + 0.9 * pulse) if engine_on else 0.0
+
+
+## Living module follows the hitch angles the crawler simulates (or replays).
+func _bend_rear() -> void:
+	var bend: Basis = crawler.articulation.basis()
+	if _rear_body != null:
+		_rear_body.transform = Transform3D(bend * _rear_body_rest.basis, _rear_body_rest.origin)
+	_interior_rear.transform = crawler.rear_section_transform()
 
 
 func _update_belts() -> void:

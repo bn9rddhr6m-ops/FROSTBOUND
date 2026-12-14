@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeatherTimeline" format=3]
+
+[ext_resource type="Script" path="res://src/data/weather/weather_timeline.gd" id="1_tl"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="5_wd"]
+[ext_resource type="Resource" path="res://resources/weather/clear_night.tres" id="2_clear"]
+[ext_resource type="Resource" path="res://resources/weather/snowfall.tres" id="3_snow"]
+[ext_resource type="Resource" path="res://resources/weather/blizzard.tres" id="4_bliz"]
+
+[resource]
+script = ExtResource("1_tl")
+stages = Array[ExtResource("5_wd")]([ExtResource("2_clear"), ExtResource("3_snow"), ExtResource("4_bliz")])
+starts = PackedFloat32Array(0, 240, 540)
+blend_seconds = 90.0
+base_visibility = 320.0
+wind_from_degrees = 200.0
+wind_swing_degrees = 25.0

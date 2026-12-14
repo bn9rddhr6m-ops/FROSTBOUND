@@ -130,6 +130,15 @@ static func driver_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
 	return _box(-1.35, -0.45, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
 
 
+## Outer bounds of the two sections (crawler-local): tractor with blade, then
+## the living module. For snow shields and similar volumes around the model.
+static func exterior_boxes() -> Array[AABB]:
+	return [
+		_box(-2.6, 2.6, -0.9, 8.1, 0.0, 5.1),
+		_box(-2.9, 2.9, -10.8, -0.9, 0.0, 5.4),
+	]
+
+
 ## Navigator seat, right of the driver (crawler-local). From here the
 ## navigator aims the roof searchlight (SearchlightControl).
 static func navigator_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:

@@ -25,6 +25,9 @@ check content "$LOG/content.log" "^OK$"
 "$GODOT" --headless --path . --script res://tests/test_systems.gd > "$LOG/systems.log" 2>&1
 check systems "$LOG/systems.log" "^OK$"
 
+"$GODOT" --headless --path . --script res://tests/test_threats.gd > "$LOG/threats.log" 2>&1
+check threats "$LOG/threats.log" "^OK$"
+
 timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --quit-after=15 > "$LOG/drive.log" 2>&1
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 # The KV-4 model is loaded and its belts and wheels move with the crawler.
@@ -100,8 +103,9 @@ check loot-spawned "$LOG/loot-host.log" "\[cargo\] spawned [1-9][0-9]* loot item
 check loot-on-client "$LOG/loot-client.log" "\[cargo\] peer=[0-9]+ items=[1-9][0-9]+ fallen=0"
 
 # No refuelling: full throttle until the tank runs dry, then the crew freezes.
-# 10x game speed: about 20 game minutes in 2 real minutes.
-timeout 400 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1
+# 10x game speed: about 20 game minutes in 2 real minutes. No Світлоїди here:
+# this measures fuel alone.
+timeout 400 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --no-threats --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1
 check stall-time "$LOG/stall.log" "fuel ran out at (4[2-9][0-9]|[5-6][0-9][0-9]|7[0-7][0-9]) s"
 check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=false"
 
@@ -141,5 +145,26 @@ if [ -n "$host_loot" ] && [ "$host_loot" = "$client_loot" ]; then
 else
 	echo "FAIL loot-same-layout: host='$host_loot' client='$client_loot'"; fail=1
 fi
+
+# M5 Світлоїди. Nobody aims the beam: an eater from behind feeds on the hull.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --threat-now --quit-after=25 > "$LOG/eater.log" 2>&1
+check eater-feeds-on-hull "$LOG/eater.log" "\[threat\] peer=1 .*spawned=1 banished=0 hull_drained=0\.[3-9]"
+
+# A client navigator turns the searchlight on it and it dissolves; the client sees it too.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --threat-now --quit-after=30 > "$LOG/beam-host.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-navigator --quit-after=24 > "$LOG/beam-client.log" 2>&1
+wait "$host_pid"
+check beam-banishes "$LOG/beam-host.log" "\[threat\] peer=1 .*banished=[1-9][0-9]* hull_drained=0\.[0-2]"
+check eater-on-client "$LOG/beam-client.log" "\[threat\] peer=[0-9]+ alive=[0-9] seen_max=[1-9]"
+
+# A player outside holds an eater off with a flare.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --threat-now --bot-flare --quit-after=30 > "$LOG/flare.log" 2>&1
+check flare-holds-off "$LOG/flare.log" "\[threat\] peer=1 .*crew_drained=0\.0 flares_lit=1 fled_from_flare=[1-9]"
+
+# Late in the night the blizzard closes in.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --weather-at=700 --quit-after=4 > "$LOG/weather.log" 2>&1
+check blizzard-late "$LOG/weather.log" "\[weather\] peer=1 stage=blizzard visibility=[2-5][0-9] "
 
 exit "$fail"

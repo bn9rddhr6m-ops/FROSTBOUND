@@ -50,6 +50,8 @@ var drive_multiplier: float = 1.0
 var systems: VehicleSystems
 ## Physical cargo of the match (CargoManager sets this); may be null.
 var cargo: CargoManager
+## Roof searchlight turret and the navigator seat (SearchlightControl).
+var searchlight: SearchlightControl
 ## Host only: how many times the horn sounded (tests).
 var stat_horns: int = 0
 

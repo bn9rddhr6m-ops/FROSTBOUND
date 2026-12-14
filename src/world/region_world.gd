@@ -90,6 +90,11 @@ static func build_environment(parent: Node3D) -> void:
 	env.fog_sky_affect = 0.25
 	env.fog_height = 40.0
 	env.fog_height_density = 0.004
+	# Only FogVolumes (the depot's hangar haze) fill it; the open air keeps
+	# the cheap depth fog.
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.0
+	env.volumetric_fog_length = 96.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.adjustment_enabled = true
@@ -286,6 +291,8 @@ static func _noise_normal(kind: FastNoiseLite.NoiseType, frequency: float, octav
 
 ## The fixed nodes. Slots are filled per run by LocationLayer.
 func _build_nodes(parent: Node3D) -> void:
+	var entry: Vector3 = region.entry_position
+	Depot.build(parent, Vector3(entry.x, height_at(entry), entry.z), self)
 	var grey := _material(Color(0.32, 0.33, 0.35), 0.7)
 	_marker(parent, region.outpost_position, Vector3(20.0, 9.0, 14.0), _material(Color(0.55, 0.42, 0.25), 0.6), "outpost")
 	var beacon := _marker(parent, region.exit_position, Vector3(0.4, 12.0, 0.4), grey, "exit")

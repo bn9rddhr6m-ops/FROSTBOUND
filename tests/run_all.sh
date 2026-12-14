@@ -115,6 +115,7 @@ check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=f
 # Default world: the bare landscape. The bot drives the main road on the baked terrain.
 timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
 check landscape-default "$LOG/region.log" "^\[region\] coastal_shelf landscape "
+check depot-built "$LOG/region.log" "^\[depot\] built at .* lights=[1-9][0-9] colliders=[1-9][0-9]+"
 check region-drive "$LOG/region.log" "^\[region\] peer=1 progress=(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4,}) m"
 check region-grounded "$LOG/region.log" "\[report\].*grounded=true"
 

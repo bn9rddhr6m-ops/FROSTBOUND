@@ -16,6 +16,17 @@ const EXIT: StringName = &"exit"
 ## The new problem this region brings (design: one per region).
 @export var featured_threat: DataTypes.Threat = DataTypes.Threat.LIGHT_EATERS
 @export var slots: Array[RegionSlot] = []
+
+@export_group("Fixed nodes")
+## Region-local positions. The crawler starts at the entry facing -Z.
+## Keep everything within a few km of the origin: single-precision physics.
+@export var entry_position: Vector3 = Vector3.ZERO
+@export var outpost_position: Vector3 = Vector3(0.0, 0.0, -1500.0)
+@export var exit_position: Vector3 = Vector3(0.0, 0.0, -2400.0)
+## Side of the square terrain, centred between entry and exit, metres.
+@export_range(500.0, 6000.0, 100.0, "suffix:m") var size_m: float = 3000.0
+
+@export_group("Roads")
 @export var roads: Array[RegionRoad] = []
 
 
@@ -24,6 +35,25 @@ func slot(slot_id: StringName) -> RegionSlot:
 		if s != null and s.id == slot_id:
 			return s
 	return null
+
+
+func node_position(node: StringName) -> Vector3:
+	match node:
+		ENTRY:
+			return entry_position
+		OUTPOST:
+			return outpost_position
+		EXIT:
+			return exit_position
+	var s: RegionSlot = slot(node)
+	return s.position if s != null else Vector3.ZERO
+
+
+## Centre of the terrain square, on the ground plane.
+func center() -> Vector3:
+	var c: Vector3 = (entry_position + exit_position) * 0.5
+	c.y = 0.0
+	return c
 
 
 func node_ids() -> Array[StringName]:
@@ -81,6 +111,11 @@ func validate() -> PackedStringArray:
 			errors.append("road %s -> %s has no sector" % [road.from, road.to])
 	if not is_reachable(ENTRY, OUTPOST, -1, true) or not is_reachable(OUTPOST, EXIT, -1, true):
 		errors.append("main road must run entry -> outpost -> exit")
+	var half: float = size_m * 0.5 - 50.0
+	for node: StringName in nodes:
+		var local: Vector3 = node_position(node) - center()
+		if absf(local.x) > half or absf(local.z) > half:
+			errors.append("node '%s' lies outside the terrain" % node)
 	for node: StringName in nodes:
 		if not is_reachable(ENTRY, node) or not is_reachable(node, EXIT):
 			errors.append("node '%s' is not on a path from entry to exit" % node)

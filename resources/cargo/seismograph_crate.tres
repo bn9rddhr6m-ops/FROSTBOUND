@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_handling.gd" id="1_5s0y4"]
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="2_06ue2"]
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="3_y8cir"]
+
+[sub_resource type="Resource" id="Resource_mnsg0"]
+script = ExtResource("1_5s0y4")
+shock_sensitive = true
+shock_threshold = 2.5
+shock_damage_per_mps = 15.0
+must_be_secured = true
+
+[sub_resource type="Resource" id="Resource_5xfmu"]
+script = ExtResource("3_y8cir")
+guild_credits = 450
+
+[resource]
+script = ExtResource("2_06ue2")
+category = 3
+mass_kg = 85.0
+size = Vector3(1.2, 0.8, 0.8)
+slots = 2
+carriers = 2
+value = SubResource("Resource_5xfmu")
+handling = SubResource("Resource_mnsg0")
+id = &"seismograph_crate"
+display_name = "Сейсмограф у ящику"
+description = "Контракт Гільдії. Скляні колби, боїться ударів. Носити вдвох."
+tags = Array[StringName]([&"contract", &"fragile"])

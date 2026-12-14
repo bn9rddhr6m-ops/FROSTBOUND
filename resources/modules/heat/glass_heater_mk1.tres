@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_yef8x"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_r1xy6"]
+
+[sub_resource type="Resource" id="Resource_cnxly"]
+script = ExtResource("1_yef8x")
+stat = 5
+op = 1
+value = 0.9
+
+[resource]
+script = ExtResource("2_r1xy6")
+slot = 2
+power_line = 2
+power_draw_kw = 6.0
+heat_output_kw = 4.0
+modifiers = Array[ExtResource("1_yef8x")]([SubResource("Resource_cnxly")])
+id = &"glass_heater_mk1"
+display_name = "Обігрів скла"
+description = "Нитки розжарювання у вітровому склі. Знімає іній."
+tags = Array[StringName]([&"starter"])

@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="SectorData" format=3]
+
+[ext_resource type="Script" path="res://src/data/sectors/loot_entry.gd" id="1_lwaw4"]
+[ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="2_rc1dt"]
+[ext_resource type="Script" path="res://src/data/sectors/sector_data.gd" id="3_coyx7"]
+[ext_resource type="Script" path="res://src/data/sectors/threat_spawn.gd" id="4_ot2p3"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="5_4po6d"]
+[ext_resource type="Resource" path="res://resources/weather/clear_night.tres" id="6_wggal"]
+[ext_resource type="Resource" path="res://resources/weather/blizzard.tres" id="7_1yiau"]
+
+[sub_resource type="Resource" id="Resource_sasn3"]
+script = ExtResource("1_lwaw4")
+cargo = ExtResource("2_rc1dt")
+weight = 3.0
+max_count = 3
+
+[sub_resource type="Resource" id="Resource_no5c0"]
+script = ExtResource("4_ot2p3")
+weight = 1.5
+max_active = 3
+
+[resource]
+script = ExtResource("3_coyx7")
+region = 1
+kind = 3
+difficulty = 4
+unique = true
+length_m = 1200.0
+base_temperature_c = -32.0
+weather_pool = Array[ExtResource("5_4po6d")]([ExtResource("6_wggal"), ExtResource("7_1yiau")])
+threats = Array[ExtResource("4_ot2p3")]([SubResource("Resource_no5c0")])
+loot = Array[ExtResource("1_lwaw4")]([SubResource("Resource_sasn3")])
+id = &"canyon_rust_bridge"
+display_name = "Іржавий міст"
+description = "Залізничний міст над урвищем. Витримає «Мамонта»? Мабуть."

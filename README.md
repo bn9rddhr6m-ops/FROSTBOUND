@@ -40,6 +40,7 @@ src/
   net/net.gd              автозавантаження Net: хост, підключення, відключення
   core/input_setup.gd     прив'язки клавіш
   data/crawler_config.gd  Resource з налаштуваннями машини (.tres у resources/crawlers/)
+  data/…                  Resource-класи контенту: модулі, вантаж, сектори, погода (докладно в docs/data.md)
   vehicle/crawler.gd      фізика машини: підвіска на променях, гусениці, синхронізація
   vehicle/crawler_layout.gd  геометрія корпусу та інтер'єру (одне джерело для вигляду й колізій)
   vehicle/seat.gd         крісло водія (взаємодія)

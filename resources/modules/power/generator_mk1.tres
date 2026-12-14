@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_5ca6s"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_wvxuo"]
+
+[sub_resource type="Resource" id="Resource_ggtqg"]
+script = ExtResource("1_5ca6s")
+stat = 3
+value = 40.0
+
+[resource]
+script = ExtResource("2_wvxuo")
+slot = 1
+noise = 0.2
+mass_kg = 600.0
+modifiers = Array[ExtResource("1_5ca6s")]([SubResource("Resource_ggtqg")])
+id = &"generator_mk1"
+display_name = "Генератор Г-40"
+description = "Штатний генератор, 40 кВт на всі лінії."
+tags = Array[StringName]([&"starter"])

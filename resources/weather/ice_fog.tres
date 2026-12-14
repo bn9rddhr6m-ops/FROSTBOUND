@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeatherData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_6avjd"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="2_fnmbj"]
+
+[sub_resource type="Resource" id="Resource_q0m04"]
+script = ExtResource("1_6avjd")
+stat = 12
+op = 1
+value = 0.1
+
+[resource]
+script = ExtResource("2_fnmbj")
+modifiers = Array[ExtResource("1_6avjd")]([SubResource("Resource_q0m04")])
+wind = 0.05
+id = &"ice_fog"
+display_name = "Крижаний туман"
+description = "Тихо й нічого не видно. Час Світлоїдів."

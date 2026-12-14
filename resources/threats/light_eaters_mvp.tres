@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_tc")
+enabled = false
 pressure_times = PackedFloat32Array(0, 90, 300, 540)
 max_alive = PackedInt32Array(0, 1, 2, 3)
 storm_bonus = 1

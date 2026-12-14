@@ -9,4 +9,4 @@ start_fuel = 45.0
 engine_idle_burn = 0.025
 engine_full_throttle_extra = 0.05
 generator_burn_per_division = 0.004
-stove_burn = 0.02
+stove_burn = 0.008

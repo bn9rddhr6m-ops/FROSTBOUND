@@ -69,6 +69,11 @@ func _exit_tree() -> void:
 		instance = null
 
 
+## Are Світлоїди in this game at all? Off by default; --threat-now forces them on.
+func is_active() -> bool:
+	return test_rush or (config.enabled and not disabled)
+
+
 ## Most eaters allowed to hunt at once at this match time.
 static func budget(p_config: ThreatConfig, clock: float, storm: bool) -> int:
 	var allowed: int = 0
@@ -143,7 +148,7 @@ func _physics_process(delta: float) -> void:
 		flare.burn_left -= delta
 		if flare.burn_left <= 0.0:
 			flare.queue_free()
-	if session.phase != GameSession.Phase.PLAYING or disabled:
+	if session.phase != GameSession.Phase.PLAYING or not is_active():
 		return
 	_maybe_spawn(delta)
 	var crew_outside: Array[Player] = []
@@ -260,7 +265,7 @@ func _on_phase_changed(phase: GameSession.Phase) -> void:
 				child.queue_free()
 	if phase == GameSession.Phase.PLAYING:
 		for player: Player in session.players():
-			player.flares = config.flares_per_player
+			player.flares = config.flares_per_player if is_active() else 0
 
 
 func _take_id() -> int:

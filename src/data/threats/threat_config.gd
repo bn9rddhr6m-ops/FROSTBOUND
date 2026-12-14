@@ -4,6 +4,9 @@ extends Resource
 ## first playtest (ROADMAP M5).
 
 @export_group("Director")
+## Off: no Світлоїди in the game (user decision 2026-12-14, "забери поки").
+## Tests switch them on with --threat-now.
+@export var enabled: bool = false
 ## Pressure steps: from pressure_times[i] seconds of match time, at most
 ## max_alive[i] eaters hunt at once. Same length, ascending, first is 0.
 @export var pressure_times: PackedFloat32Array = PackedFloat32Array([0.0, 90.0, 300.0, 540.0])

@@ -75,6 +75,8 @@ var _quit_on_result: bool = false
 var _session: GameSession
 var _run: RunDirector
 var _play_region: bool = false
+## Where the crawler started on the region map, for the progress report.
+var _region_start: Vector3 = Vector3.ZERO
 var _bot_carry: int = 0
 var _bot_rescue: bool = false
 var _carry_bot: CarryBot
@@ -188,7 +190,9 @@ func _start_world() -> void:
 		terrain = RegionWorld.new(region).build(_world)
 		spawn = region.entry_position + Vector3(0.0, terrain.height_at(region.entry_position) + CRAWLER_SPAWN.y, 0.0)
 		evac = region.exit_position
-		print("[region] %s size=%.0f m spawn=%s exit=%s" % [region.id, region.size_m, spawn.snapped(Vector3.ONE * 0.1), evac])
+		_region_start = spawn
+		print("[region] %s size=%.0fx%.0f m built in %.1f s spawn=%s exit=%s" % [
+			region.id, region.size_m.x, region.size_m.y, terrain.build_seconds, spawn.snapped(Vector3.ONE * 0.1), evac])
 	else:
 		TestRange.build(_world)
 
@@ -496,6 +500,8 @@ func _report_and_quit() -> void:
 				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
 				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
+		if _play_region:
+			print("[region] peer=%d progress=%.0f m" % [multiplayer.get_unique_id(), _region_start.z - _crawler.global_position.z])
 		if _run != null and _run.plan != null:
 			print("[run] peer=%d plans=%d %s" % [multiplayer.get_unique_id(), _run.plans_built, _run.plan.describe()])
 		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d match_time=%.0f reason=%s" % [

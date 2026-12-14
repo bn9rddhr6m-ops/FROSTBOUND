@@ -1,124 +1,201 @@
 [gd_resource type="Resource" script_class="RegionData" format=3]
 
-[ext_resource type="Script" path="res://src/data/map/region_road.gd" id="1_bf620"]
-[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_ice_road.tres" id="2_tcpqo"]
-[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_fishing_village.tres" id="3_pxw85"]
-[ext_resource type="Script" path="res://src/data/map/region_data.gd" id="4_vj6gs"]
-[ext_resource type="Script" path="res://src/data/map/region_slot.gd" id="5_efg5c"]
+[ext_resource type="Script" path="res://src/data/map/region_road.gd" id="1_road"]
+[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_ice_road.tres" id="2_ice"]
+[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_fishing_village.tres" id="3_vil"]
+[ext_resource type="Script" path="res://src/data/map/region_data.gd" id="4_region"]
+[ext_resource type="Script" path="res://src/data/map/region_slot.gd" id="5_slot"]
 
-[sub_resource type="Resource" id="Resource_nn5fb"]
-script = ExtResource("1_bf620")
+[sub_resource type="Resource" id="Road_entry_station_a"]
+script = ExtResource("1_road")
 from = &"entry"
-to = &"station"
-sector = ExtResource("2_tcpqo")
-length_m = 700.0
+to = &"station_a"
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-400, 0, 4600, 200, 0, 3800)
 
-[sub_resource type="Resource" id="Resource_teet0"]
-script = ExtResource("1_bf620")
-from = &"station"
+[sub_resource type="Resource" id="Road_station_a_outpost"]
+script = ExtResource("1_road")
+from = &"station_a"
 to = &"outpost"
-sector = ExtResource("2_tcpqo")
-length_m = 800.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-500, 0, 2000, 300, 0, 900)
 
-[sub_resource type="Resource" id="Resource_ox35o"]
-script = ExtResource("1_bf620")
+[sub_resource type="Resource" id="Road_outpost_station_b"]
+script = ExtResource("1_road")
 from = &"outpost"
+to = &"station_b"
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-400, 0, -1100, 400, 0, -2000)
+
+[sub_resource type="Resource" id="Road_station_b_exit"]
+script = ExtResource("1_road")
+from = &"station_b"
 to = &"exit"
-sector = ExtResource("2_tcpqo")
-length_m = 1200.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-300, 0, -3900, 300, 0, -4700)
 
-[sub_resource type="Resource" id="Resource_3eolw"]
-script = ExtResource("1_bf620")
+[sub_resource type="Resource" id="Road_entry_industry_a"]
+script = ExtResource("1_road")
 from = &"entry"
-to = &"industry"
+to = &"industry_a"
 kind = 1
-sector = ExtResource("3_pxw85")
-length_m = 900.0
+sector = ExtResource("3_vil")
+waypoints = PackedVector3Array(-1200, 0, 5000, -2100, 0, 4400)
 
-[sub_resource type="Resource" id="Resource_kjtj5"]
-script = ExtResource("1_bf620")
-from = &"industry"
-to = &"signal"
+[sub_resource type="Resource" id="Road_industry_a_signal_a"]
+script = ExtResource("1_road")
+from = &"industry_a"
+to = &"signal_a"
 kind = 1
-sector = ExtResource("3_pxw85")
-length_m = 900.0
+sector = ExtResource("3_vil")
+waypoints = PackedVector3Array(-3100, 0, 2500)
 
-[sub_resource type="Resource" id="Resource_g16lu"]
-script = ExtResource("1_bf620")
-from = &"signal"
+[sub_resource type="Resource" id="Road_signal_a_outpost"]
+script = ExtResource("1_road")
+from = &"signal_a"
+to = &"outpost"
+kind = 1
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-1900, 0, 900, -900, 0, 300)
+
+[sub_resource type="Resource" id="Road_outpost_industry_b"]
+script = ExtResource("1_road")
+from = &"outpost"
+to = &"industry_b"
+kind = 1
+sector = ExtResource("3_vil")
+waypoints = PackedVector3Array(-1000, 0, -400, -2000, 0, -900)
+
+[sub_resource type="Resource" id="Road_industry_b_signal_b"]
+script = ExtResource("1_road")
+from = &"industry_b"
+to = &"signal_b"
+kind = 1
+sector = ExtResource("3_vil")
+waypoints = PackedVector3Array(-3000, 0, -2700)
+
+[sub_resource type="Resource" id="Road_signal_b_exit"]
+script = ExtResource("1_road")
+from = &"signal_b"
 to = &"exit"
 kind = 1
-sector = ExtResource("2_tcpqo")
-length_m = 1300.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(-1500, 0, -4700, -700, 0, -5200)
 
-[sub_resource type="Resource" id="Resource_6wjj1"]
-script = ExtResource("1_bf620")
+[sub_resource type="Resource" id="Road_entry_hazard_a"]
+script = ExtResource("1_road")
 from = &"entry"
-to = &"hazard"
+to = &"hazard_a"
 kind = 2
-sector = ExtResource("2_tcpqo")
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(1200, 0, 4700)
 
-[sub_resource type="Resource" id="Resource_82yub"]
-script = ExtResource("1_bf620")
-from = &"hazard"
+[sub_resource type="Resource" id="Road_hazard_a_traces_a"]
+script = ExtResource("1_road")
+from = &"hazard_a"
+to = &"traces_a"
+kind = 2
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(2700, 0, 2300)
+
+[sub_resource type="Resource" id="Road_traces_a_outpost"]
+script = ExtResource("1_road")
+from = &"traces_a"
 to = &"outpost"
 kind = 2
-sector = ExtResource("2_tcpqo")
-length_m = 500.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(1600, 0, 600)
 
-[sub_resource type="Resource" id="Resource_5itht"]
-script = ExtResource("1_bf620")
-from = &"hazard"
-to = &"traces"
+[sub_resource type="Resource" id="Road_outpost_hazard_b"]
+script = ExtResource("1_road")
+from = &"outpost"
+to = &"hazard_b"
 kind = 2
-sector = ExtResource("2_tcpqo")
-length_m = 800.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(1300, 0, -600)
 
-[sub_resource type="Resource" id="Resource_iyyac"]
-script = ExtResource("1_bf620")
-from = &"traces"
+[sub_resource type="Resource" id="Road_hazard_b_traces_b"]
+script = ExtResource("1_road")
+from = &"hazard_b"
+to = &"traces_b"
+kind = 2
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(2900, 0, -2600)
+
+[sub_resource type="Resource" id="Road_traces_b_exit"]
+script = ExtResource("1_road")
+from = &"traces_b"
 to = &"exit"
 kind = 2
-sector = ExtResource("2_tcpqo")
-length_m = 700.0
+sector = ExtResource("2_ice")
+waypoints = PackedVector3Array(1500, 0, -4900)
 
-[sub_resource type="Resource" id="Resource_l5ufg"]
-script = ExtResource("5_efg5c")
-id = &"station"
-position = Vector3(0, 0, -700)
+[sub_resource type="Resource" id="Slot_station_a"]
+script = ExtResource("5_slot")
+id = &"station_a"
+position = Vector3(-150, 0, 3000)
 
-[sub_resource type="Resource" id="Resource_3d0d0"]
-script = ExtResource("5_efg5c")
-id = &"industry"
+[sub_resource type="Resource" id="Slot_station_b"]
+script = ExtResource("5_slot")
+id = &"station_b"
+position = Vector3(100, 0, -2900)
+
+[sub_resource type="Resource" id="Slot_industry_a"]
+script = ExtResource("5_slot")
+id = &"industry_a"
 family = 1
-position = Vector3(-600, 0, -600)
+position = Vector3(-2600, 0, 3600)
 
-[sub_resource type="Resource" id="Resource_kc31h"]
-script = ExtResource("5_efg5c")
-id = &"hazard"
-family = 4
-position = Vector3(500, 0, -550)
+[sub_resource type="Resource" id="Slot_industry_b"]
+script = ExtResource("5_slot")
+id = &"industry_b"
+family = 1
+position = Vector3(-2700, 0, -1500)
 
-[sub_resource type="Resource" id="Resource_ys3vw"]
-script = ExtResource("5_efg5c")
-id = &"signal"
+[sub_resource type="Resource" id="Slot_signal_a"]
+script = ExtResource("5_slot")
+id = &"signal_a"
 family = 2
-position = Vector3(-700, 0, -1500)
+position = Vector3(-2900, 0, 1400)
 
-[sub_resource type="Resource" id="Resource_r4jpb"]
-script = ExtResource("5_efg5c")
-id = &"traces"
+[sub_resource type="Resource" id="Slot_signal_b"]
+script = ExtResource("5_slot")
+id = &"signal_b"
+family = 2
+position = Vector3(-2300, 0, -3900)
+
+[sub_resource type="Resource" id="Slot_traces_a"]
+script = ExtResource("5_slot")
+id = &"traces_a"
 family = 3
-position = Vector3(600, 0, -1400)
+position = Vector3(2800, 0, 1300)
+
+[sub_resource type="Resource" id="Slot_traces_b"]
+script = ExtResource("5_slot")
+id = &"traces_b"
+family = 3
+position = Vector3(2700, 0, -3700)
+
+[sub_resource type="Resource" id="Slot_hazard_a"]
+script = ExtResource("5_slot")
+id = &"hazard_a"
+family = 4
+position = Vector3(2300, 0, 3300)
+
+[sub_resource type="Resource" id="Slot_hazard_b"]
+script = ExtResource("5_slot")
+id = &"hazard_b"
+family = 4
+position = Vector3(2400, 0, -1500)
 
 [resource]
-script = ExtResource("4_vj6gs")
-entry_position = Vector3(0, 0, 0)
-outpost_position = Vector3(0, 0, -1500)
-exit_position = Vector3(0, 0, -2400)
-size_m = 3000.0
-slots = Array[ExtResource("5_efg5c")]([SubResource("Resource_l5ufg"), SubResource("Resource_3d0d0"), SubResource("Resource_kc31h"), SubResource("Resource_ys3vw"), SubResource("Resource_r4jpb")])
-roads = Array[ExtResource("1_bf620")]([SubResource("Resource_nn5fb"), SubResource("Resource_teet0"), SubResource("Resource_ox35o"), SubResource("Resource_3eolw"), SubResource("Resource_kjtj5"), SubResource("Resource_g16lu"), SubResource("Resource_6wjj1"), SubResource("Resource_82yub"), SubResource("Resource_5itht"), SubResource("Resource_iyyac")])
+script = ExtResource("4_region")
+entry_position = Vector3(0, 0, 5500)
+outpost_position = Vector3(0, 0, 0)
+exit_position = Vector3(0, 0, -5500)
+size_m = Vector2(8000, 12000)
+slots = Array[ExtResource("5_slot")]([SubResource("Slot_station_a"), SubResource("Slot_station_b"), SubResource("Slot_industry_a"), SubResource("Slot_industry_b"), SubResource("Slot_signal_a"), SubResource("Slot_signal_b"), SubResource("Slot_traces_a"), SubResource("Slot_traces_b"), SubResource("Slot_hazard_a"), SubResource("Slot_hazard_b")])
+roads = Array[ExtResource("1_road")]([SubResource("Road_entry_station_a"), SubResource("Road_station_a_outpost"), SubResource("Road_outpost_station_b"), SubResource("Road_station_b_exit"), SubResource("Road_entry_industry_a"), SubResource("Road_industry_a_signal_a"), SubResource("Road_signal_a_outpost"), SubResource("Road_outpost_industry_b"), SubResource("Road_industry_b_signal_b"), SubResource("Road_signal_b_exit"), SubResource("Road_entry_hazard_a"), SubResource("Road_hazard_a_traces_a"), SubResource("Road_traces_a_outpost"), SubResource("Road_outpost_hazard_b"), SubResource("Road_hazard_b_traces_b"), SubResource("Road_traces_b_exit")])
 id = &"coastal_shelf"
 display_name = "Прибережний Шельф"
 description = "Рибальські селища, порт і зимник уздовж берега. Рівно, відкрито, вітер."

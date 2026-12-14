@@ -109,8 +109,9 @@ check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=f
 
 # Region greybox: the bot drives the main road on the generated terrain.
 timeout 90 "$GODOT" --headless --path . -- --host --region --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
-check region-locations "$LOG/region.log" "^\[loot\] peer=1 seed=[0-9]+ slots=5 spots=[1-9][0-9]* filled=[1-9]"
-check region-drive "$LOG/region.log" "\[report\].*crawler_pos=\(-?[0-9.]+, [0-9.]+, -(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4})\.[0-9]+\).*grounded=true"
+check region-locations "$LOG/region.log" "^\[loot\] peer=1 seed=[0-9]+ slots=10 spots=[1-9][0-9]* filled=[1-9]"
+check region-drive "$LOG/region.log" "^\[region\] peer=1 progress=(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4,}) m"
+check region-grounded "$LOG/region.log" "\[report\].*grounded=true"
 
 # Seeded map: the client rebuilds exactly the host's plan from the seed alone,
 # and a new match gets a new seed.

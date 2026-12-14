@@ -5,7 +5,7 @@ extends Node
 ##   --host                 host immediately
 ##   --join=ADDRESS         join immediately (e.g. --join=127.0.0.1)
 ##   --bot-drive            local player takes the wheel and drives in a circle
-##   --bot-exit             local player steps out of the hatch on the tether
+##   --bot-exit             local player steps out of the rear hatch
 ##   --quit-after=SECONDS   print a status report and quit (headless tests)
 ##   --trace                print crawler state once per second
 
@@ -207,7 +207,7 @@ func _report_and_quit() -> void:
 				if p.is_driving():
 					state = " (driver)"
 				elif p.outside:
-					state = " (outside, tether %s, %.1f m)" % ["on" if p.tethered else "off", p.tether_distance()]
+					state = " (outside, warmth %d%%)" % roundi(p.warmth)
 				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), state])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),

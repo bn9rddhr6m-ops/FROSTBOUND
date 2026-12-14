@@ -78,7 +78,3 @@ static func hatch_inside_point(hull: Vector3) -> Vector3:
 static func hatch_outside_point(hull: Vector3) -> Vector3:
 	return Vector3(0.0, floor_top(hull), hull.z * 0.5 + 1.2)
 
-
-## Safety tether anchor on the outside of the hatch frame (crawler-local).
-static func tether_anchor(hull: Vector3) -> Vector3:
-	return Vector3(0.6, floor_top(hull) + 1.2, hull.z * 0.5 + 0.1)

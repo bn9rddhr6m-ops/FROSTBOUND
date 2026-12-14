@@ -4,8 +4,8 @@ extends CharacterBody3D
 ##
 ## Inside: the body moves in the static interior proxy (see Crawler) and the
 ## avatar is drawn in the world at the matching spot.
-## Outside: the body moves in world space, on foot in the snow, usually clipped
-## onto the safety tether anchored at the rear hatch.
+## Outside: the body moves in world space, on foot in the snow. Sorties are
+## kept short by the cold: warmth drains outside and recovers inside.
 ##
 ## Networking: each peer owns its own Player (client-authoritative movement,
 ## fine for co-op), replicated to others with a MultiplayerSynchronizer.
@@ -22,22 +22,21 @@ const MOUSE_SENSITIVITY: float = 0.0025
 const INTERACT_RANGE: float = 2.2
 const SUIT_COLOR: Color = Color(0.95, 0.45, 0.1)
 
-## Tether length in metres. Past it, the line stops you; if the crawler drives
-## away, it drags you along.
-const TETHER_LENGTH: float = 25.0
-## Height of the tether clip on the suit.
-const TETHER_CLIP_HEIGHT: float = 1.0
-## How close to the hatch you must be to climb in or re-clip.
+## How close to the hatch you must be to climb back in.
 const HATCH_REACH: float = 2.5
-const ROPE_SEGMENTS: int = 16
-const ROPE_COLOR: Color = Color(1.0, 0.78, 0.1)
+## Body warmth, 0..100. Outside it drains (a full bar lasts ~2 min), inside it recovers.
+const MAX_WARMTH: float = 100.0
+const WARMTH_DRAIN_OUTSIDE: float = MAX_WARMTH / 120.0
+const WARMTH_RECOVER_INSIDE: float = 8.0
+## Movement speed multiplier when frozen (warmth at 0).
+const FROZEN_SPEED_FACTOR: float = 0.45
 
 ## Replicated: head pitch, so others can see where you look.
 var pitch: float = 0.0
 ## Replicated: body is in world space (outside the crawler).
 var outside: bool = false
-## Replicated: clipped onto the safety tether.
-var tethered: bool = false
+## Replicated: body warmth (see MAX_WARMTH).
+var warmth: float = MAX_WARMTH
 ## Set by the test harness: when non-zero, overrides driving input (x = throttle, y = steer).
 var autopilot: Vector2 = Vector2.ZERO
 
@@ -46,8 +45,6 @@ var _spawn_position: Vector3
 var _avatar: Node3D
 var _head: Node3D
 var _camera: Camera3D
-var _rope: MeshInstance3D
-var _rope_mesh: ImmediateMesh
 var _hint: Label
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
@@ -70,7 +67,6 @@ func setup(peer_id: int, p_crawler: Crawler, spawn_position: Vector3) -> void:
 	add_child(collision)
 
 	_build_avatar()
-	_build_rope()
 	_build_synchronizer()
 	set_multiplayer_authority(peer_id)
 
@@ -83,9 +79,8 @@ func is_driving() -> bool:
 	return crawler.driver_peer_id == get_multiplayer_authority()
 
 
-## Distance from the tether anchor to the suit clip, in metres.
-func tether_distance() -> float:
-	return crawler.tether_anchor_world().distance_to(global_position + Vector3.UP * TETHER_CLIP_HEIGHT)
+func is_frozen() -> bool:
+	return warmth <= 0.0
 
 
 func _ready() -> void:
@@ -104,7 +99,6 @@ func go_outside() -> void:
 		return
 	var hull: Vector3 = crawler.config.hull_size
 	outside = true
-	tethered = true
 	collision_mask = Crawler.WORLD_LAYER | Crawler.VEHICLE_LAYER
 	global_position = crawler.local_to_world(CrawlerLayout.hatch_outside_point(hull))
 	# Face away from the crawler (its +Z), so you see where you're going.
@@ -119,7 +113,6 @@ func go_inside() -> void:
 		return
 	var hull: Vector3 = crawler.config.hull_size
 	outside = false
-	tethered = false
 	collision_mask = Crawler.INTERIOR_LAYER
 	global_position = crawler.local_to_interior(CrawlerLayout.hatch_inside_point(hull))
 	rotation = Vector3.ZERO  # facing the cab
@@ -147,11 +140,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed(&"interact"):
 		_interact()
-	elif event.is_action_pressed(&"tether") and outside:
-		if tethered:
-			tethered = false
-		elif _near_hatch_outside():
-			tethered = true
 
 
 func _interact() -> void:
@@ -167,6 +155,10 @@ func _interact() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_local():
 		return
+	if outside:
+		warmth = maxf(warmth - WARMTH_DRAIN_OUTSIDE * delta, 0.0)
+	else:
+		warmth = minf(warmth + WARMTH_RECOVER_INSIDE * delta, MAX_WARMTH)
 	if is_driving():
 		global_position = crawler.driver_seat.sit_position
 		velocity = Vector3.ZERO
@@ -181,36 +173,20 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 	var speed: float = SPRINT_SPEED if Input.is_action_pressed(&"sprint") else WALK_SPEED
+	if is_frozen():
+		speed *= FROZEN_SPEED_FACTOR
 	var target := direction * speed
 	velocity.x = move_toward(velocity.x, target.x, ACCELERATION * delta)
 	velocity.z = move_toward(velocity.z, target.z, ACCELERATION * delta)
 	move_and_slide()
 
 	if outside:
-		if tethered:
-			_apply_tether()
 		if global_position.y < -50.0:
 			go_inside()  # fell off the map: haul them back in
 	elif position.y < _spawn_position.y - 20.0:
 		# Safety net: should never happen inside a closed hull.
 		position = _spawn_position
 		velocity = Vector3.ZERO
-
-
-## Keeps the suit clip within TETHER_LENGTH of the anchor. Walking out stops at
-## the end of the line; a crawler driving away drags the player behind it.
-func _apply_tether() -> void:
-	var anchor: Vector3 = crawler.tether_anchor_world()
-	var clip: Vector3 = global_position + Vector3.UP * TETHER_CLIP_HEIGHT
-	var offset: Vector3 = clip - anchor
-	var distance: float = offset.length()
-	if distance <= TETHER_LENGTH:
-		return
-	var direction: Vector3 = offset / distance
-	move_and_collide(-direction * (distance - TETHER_LENGTH))
-	var outward: float = velocity.dot(direction)
-	if outward > 0.0:
-		velocity -= direction * outward
 
 
 func _send_drive_input() -> void:
@@ -240,38 +216,16 @@ func _process(_delta: float) -> void:
 	else:
 		_avatar.global_transform = crawler.interior_to_world(get_global_transform_interpolated())
 	_head.rotation.x = pitch
-	_draw_rope()
 	if _hint != null:
 		_update_hint()
-
-
-## Sagging tether line from the hatch anchor to the suit clip, drawn on every peer.
-func _draw_rope() -> void:
-	_rope_mesh.clear_surfaces()
-	if not (outside and tethered):
-		return
-	var start: Vector3 = crawler.tether_anchor_world_interpolated()
-	var end: Vector3 = _avatar.global_position + Vector3.UP * TETHER_CLIP_HEIGHT
-	var slack: float = maxf(TETHER_LENGTH - start.distance_to(end), 0.0)
-	var sag: float = minf(slack * 0.35, 3.0)
-	_rope_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for i: int in ROPE_SEGMENTS + 1:
-		var t: float = float(i) / float(ROPE_SEGMENTS)
-		var point: Vector3 = start.lerp(end, t)
-		point.y -= sag * 4.0 * t * (1.0 - t)
-		_rope_mesh.surface_add_vertex(point)
-	_rope_mesh.surface_end()
 
 
 func _update_hint() -> void:
 	var lines: PackedStringArray = []
 	if outside:
-		if tethered:
-			lines.append("Трос: %d / %d м   T: відстебнути" % [roundi(tether_distance()), roundi(TETHER_LENGTH)])
-		else:
-			lines.append("ТРОС ВІДСТЕБНУТО")
+		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
 		if _near_hatch_outside():
-			lines.append("E: залізти в машину" + ("" if tethered else "   T: пристебнути трос"))
+			lines.append("E: залізти в машину")
 	else:
 		var target: Interactable = _look_target()
 		if is_driving():
@@ -314,24 +268,9 @@ func _build_avatar() -> void:
 	_head.add_child(_camera)
 
 
-func _build_rope() -> void:
-	_rope_mesh = ImmediateMesh.new()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = ROPE_COLOR
-	_rope = MeshInstance3D.new()
-	_rope.name = "Rope"
-	_rope.mesh = _rope_mesh
-	_rope.material_override = material
-	_rope.top_level = true
-	_rope.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_rope)
-
-
 func _build_synchronizer() -> void:
 	var replication := SceneReplicationConfig.new()
-	for property: String in [".:position", ".:rotation", ".:pitch", ".:outside", ".:tethered"]:
+	for property: String in [".:position", ".:rotation", ".:pitch", ".:outside", ".:warmth"]:
 		var path := NodePath(property)
 		replication.add_property(path)
 		replication.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)

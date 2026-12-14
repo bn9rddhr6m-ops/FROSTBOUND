@@ -77,14 +77,6 @@ func local_to_interior(local_point: Vector3) -> Vector3:
 	return interior_space.global_transform * local_point
 
 
-func tether_anchor_world() -> Vector3:
-	return local_to_world(CrawlerLayout.tether_anchor(config.hull_size))
-
-
-func tether_anchor_world_interpolated() -> Vector3:
-	return get_global_transform_interpolated() * CrawlerLayout.tether_anchor(config.hull_size)
-
-
 func speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
 
@@ -209,9 +201,6 @@ func _build_visuals() -> void:
 		visuals.add_child(_box_mesh(piece.box, glass_material if piece.glass else hull_material))
 	visuals.add_child(_box_mesh(CrawlerLayout.driver_seat_box(config.hull_size), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
 	visuals.add_child(_box_mesh(CrawlerLayout.hatch_box(config.hull_size), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
-	var anchor := _box_mesh(AABB(CrawlerLayout.tether_anchor(config.hull_size) - Vector3(0.08, 0.08, 0.08), Vector3(0.16, 0.16, 0.16)), _material(Color(0.9, 0.75, 0.1), 0.5, 0.8))
-	anchor.name = "TetherAnchor"
-	visuals.add_child(anchor)
 
 	# Tracks, visual only (physics uses raycasts).
 	var track_material := _material(TRACK_COLOR, 0.95, 0.3)

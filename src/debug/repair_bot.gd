@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> void:
 				else:
 					crawler.cargo.request_pickup.rpc_id(1, _crate.net_id)
 		Step.TO_BENCH:
-			var bench: Vector3 = crawler.local_to_interior(CrawlerLayout.workbench_box(crawler.config.hull_size).get_center())
+			var bench: Vector3 = crawler.local_to_interior(CrawlerLayout.workbench_box().get_center())
 			if _walk_to(bench + Vector3(1.0, 0.0, 0.0)):
 				_start_integrity = systems.hull_integrity
 				systems.request_repair.rpc_id(1)

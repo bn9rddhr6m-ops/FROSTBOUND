@@ -155,7 +155,7 @@ func request_repair() -> void:
 	var item: CargoItem = crawler.cargo.item_held_by(sender)
 	if player == null or item == null or item.data.id != REPAIR_CARGO or hull_damage.integrity >= HullDamage.MAX:
 		return
-	var bench: Vector3 = crawler.local_to_interior(CrawlerLayout.workbench_box(crawler.config.hull_size).get_center())
+	var bench: Vector3 = crawler.local_to_interior(CrawlerLayout.workbench_box().get_center())
 	if player.global_position.distance_to(bench) > WORKBENCH_REACH + 0.8:
 		return
 	crawler.cargo.consume(item)
@@ -290,7 +290,8 @@ func _build_interactables() -> void:
 	_add_interactable(ignition, CrawlerLayout.ignition_box(hull))
 	var bench := Workbench.new()
 	bench.name = "Workbench"
-	_add_interactable(bench, CrawlerLayout.workbench_box(hull))
+	# A hair bigger than the furniture block, so a look at the bench hits the interactable.
+	_add_interactable(bench, CrawlerLayout.workbench_box().grow(0.03))
 	for i: int in generator_config.lines.size():
 		var breaker := BreakerSwitch.new()
 		breaker.name = "Breaker%d" % i
@@ -311,8 +312,8 @@ func _add_interactable(item: Interactable, box: AABB) -> void:
 	item.add_child(collision)
 	crawler.interior_space.add_child(item)
 
-	if item is Stove and crawler.has_furnished_interior():
-		return  # the Stove prop is drawn by CrawlerInterior
+	if (item is Stove or item is Workbench) and crawler.has_furnished_interior():
+		return  # the prop is drawn by CrawlerInterior
 	var mesh := BoxMesh.new()
 	mesh.size = box.size
 	var material := StandardMaterial3D.new()

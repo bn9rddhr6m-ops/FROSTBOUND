@@ -15,13 +15,14 @@ const LANE_HALF_WIDTH: float = 12.0
 
 
 static func build(parent: Node3D) -> void:
-	_build_environment(parent)
+	build_environment(parent)
 	_build_ground(parent)
 	_build_obstacles(parent)
 	_build_evac_beacon(parent)
 
 
-static func _build_environment(parent: Node3D) -> void:
+## Polar-night sky, ambient, fog and moonlight. Shared with the region maps.
+static func build_environment(parent: Node3D) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.035, 0.06)

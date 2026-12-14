@@ -18,6 +18,7 @@ extends Node
 ##   --bot-restart          host starts a new match 2 s after the result screen
 ##   --bot-sortie=N         local player does N sorties out of the hatch and back
 ##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
+##   --region               play on the region greybox instead of the test range (all peers)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
@@ -56,6 +57,7 @@ var _sortie_bot: SortieBot
 var _quick_start: bool = false
 var _session: GameSession
 var _run: RunDirector
+var _play_region: bool = false
 
 
 func _ready() -> void:
@@ -152,7 +154,16 @@ func _start_world() -> void:
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
-	TestRange.build(_world)
+	var spawn: Vector3 = CRAWLER_SPAWN
+	var evac: Vector3 = TestRange.EVAC_POSITION
+	var region: RegionData = ContentLibrary.region_map(REGION_ID)
+	if _play_region:
+		var terrain: RegionWorld = RegionWorld.new(region).build(_world)
+		spawn = region.entry_position + Vector3(0.0, terrain.height_at(region.entry_position) + CRAWLER_SPAWN.y, 0.0)
+		evac = region.exit_position
+		print("[region] %s size=%.0f m spawn=%s exit=%s" % [region.id, region.size_m, spawn.snapped(Vector3.ONE * 0.1), evac])
+	else:
+		TestRange.build(_world)
 
 	_interior = Node3D.new()
 	_interior.name = "Interior"
@@ -161,7 +172,7 @@ func _start_world() -> void:
 
 	_crawler = Crawler.new()
 	_crawler.name = "Crawler"
-	_crawler.position = CRAWLER_SPAWN
+	_crawler.position = spawn
 	_world.add_child(_crawler)
 	_crawler.build(CRAWLER_CONFIG, _interior)
 
@@ -178,11 +189,11 @@ func _start_world() -> void:
 	_session = GameSession.new()
 	_session.name = "GameSession"
 	_world.add_child(_session)
-	_session.setup(config, _crawler, _interior, TestRange.EVAC_POSITION)
+	_session.setup(config, _crawler, _interior, evac)
 	_run = RunDirector.new()
 	_run.name = "RunDirector"
 	_world.add_child(_run)
-	_run.setup(ContentLibrary.region_map(REGION_ID), _session)
+	_run.setup(region, _session)
 	if _bot_restart:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT and multiplayer.is_server():
@@ -275,6 +286,8 @@ func _handle_cmdline() -> void:
 			_bot_sorties = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--seed="):
 			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
+		elif arg == "--region":
+			_play_region = true
 		elif arg == "--quick-start":
 			_quick_start = true
 		elif arg == "--trace":

@@ -63,4 +63,21 @@ timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=8 > "$L
 wait "$host_pid"
 check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
 
+# Seeded map: the client rebuilds exactly the host's plan from the seed alone,
+# and a new match gets a new seed.
+timeout 60 "$GODOT" --headless --path . -- --host --seed=42 --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/seed-host.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=10 > "$LOG/seed-client.log" 2>&1
+wait "$host_pid"
+check seed-host "$LOG/seed-host.log" "^\[run\] peer=1 plans=2 seed=43 "
+check seed-client "$LOG/seed-client.log" "^\[run\] peer=[0-9]+ plans=1 seed=42 "
+host_plan="$(grep -m1 '^\[map\] peer=1 seed=42 ' "$LOG/seed-host.log" | sed 's/^\[map\] peer=[0-9]* //')"
+client_plan="$(grep -m1 '^\[map\] peer=[0-9]* seed=42 ' "$LOG/seed-client.log" | sed 's/^\[map\] peer=[0-9]* //')"
+if [ -n "$host_plan" ] && [ "$host_plan" = "$client_plan" ]; then
+	echo "ok   seed-same-plan"
+else
+	echo "FAIL seed-same-plan: host='$host_plan' client='$client_plan'"; fail=1
+fi
+
 exit "$fail"

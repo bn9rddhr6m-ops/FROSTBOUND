@@ -17,11 +17,14 @@ extends Node
 ##   --bot-evac             bot drives straight to the evac beacon, sounding the horn once
 ##   --bot-restart          host starts a new match 2 s after the result screen
 ##   --bot-sortie=N         local player does N sorties out of the hatch and back
+##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
 const CRAWLER_CONFIG: CrawlerConfig = preload("res://resources/crawlers/kv4_mammoth.tres")
 const SESSION_CONFIG: SessionConfig = preload("res://resources/session/mvp_session.tres")
+## Region whose map and seeded content this build plays.
+const REGION_ID: StringName = &"coastal_shelf"
 ## --bot-crawl drives stop-and-go: full throttle for CRAWL_PUSH s, then coasts
 ## for the rest of CRAWL_PERIOD. Keyboard throttle is all-or-nothing, so this
 ## is how a real driver creeps along for crew climbing back in.
@@ -52,6 +55,7 @@ var _bot_sorties: int = 0
 var _sortie_bot: SortieBot
 var _quick_start: bool = false
 var _session: GameSession
+var _run: RunDirector
 
 
 func _ready() -> void:
@@ -175,6 +179,10 @@ func _start_world() -> void:
 	_session.name = "GameSession"
 	_world.add_child(_session)
 	_session.setup(config, _crawler, _interior, TestRange.EVAC_POSITION)
+	_run = RunDirector.new()
+	_run.name = "RunDirector"
+	_world.add_child(_run)
+	_run.setup(ContentLibrary.region_map(REGION_ID), _session)
 	if _bot_restart:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT and multiplayer.is_server():
@@ -265,6 +273,8 @@ func _handle_cmdline() -> void:
 			_bot_restart = true
 		elif arg.begins_with("--bot-sortie="):
 			_bot_sorties = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--seed="):
+			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
 		elif arg == "--quick-start":
 			_quick_start = true
 		elif arg == "--trace":
@@ -333,6 +343,8 @@ func _report_and_quit() -> void:
 				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
 				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
+		if _run != null and _run.plan != null:
+			print("[run] peer=%d plans=%d %s" % [multiplayer.get_unique_id(), _run.plans_built, _run.plan.describe()])
 		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d reason=%s" % [
 			multiplayer.get_unique_id(), GameSession.Phase.keys()[_session.phase], _session.phase_time,
 			_session.victory, _session.matches_started, _session.result_reason])

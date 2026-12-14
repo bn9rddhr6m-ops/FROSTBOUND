@@ -292,7 +292,7 @@ static func _noise_normal(kind: FastNoiseLite.NoiseType, frequency: float, octav
 ## The fixed nodes. Slots are filled per run by LocationLayer.
 func _build_nodes(parent: Node3D) -> void:
 	var entry: Vector3 = region.entry_position
-	Depot.build(parent, Vector3(entry.x, height_at(entry), entry.z), self)
+	PolarStation.build(parent, Vector3(entry.x, height_at(entry), entry.z), self)
 	var grey := _material(Color(0.32, 0.33, 0.35), 0.7)
 	_marker(parent, region.outpost_position, Vector3(20.0, 9.0, 14.0), _material(Color(0.55, 0.42, 0.25), 0.6), "outpost")
 	var beacon := _marker(parent, region.exit_position, Vector3(0.4, 12.0, 0.4), grey, "exit")

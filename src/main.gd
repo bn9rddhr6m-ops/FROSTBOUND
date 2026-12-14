@@ -86,6 +86,9 @@ var _weather: Weather
 var _threats: ThreatDirector
 var _bot_navigator: bool = false
 var _bot_flare: bool = false
+## CPU cost per frame, sampled after the settle time (the [perf] report line).
+var _perf_process_ms: PackedFloat32Array = PackedFloat32Array()
+var _perf_physics_ms: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -450,6 +453,13 @@ func _handle_cmdline() -> void:
 
 ## On clients: how much the rendered crawler's acceleration jumps tick to tick.
 ## A heavy crawler's real motion is smooth, so large values mean visible jitter.
+func _process(_delta: float) -> void:
+	if _crawler == null or _measure_after > 0.0:
+		return
+	_perf_process_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_perf_physics_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+
+
 func _physics_process(delta: float) -> void:
 	if _crawler == null or not Net.is_online():
 		return
@@ -526,6 +536,16 @@ func _report_and_quit() -> void:
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_carried()).size(),
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_secured()).size(),
 			_cargo.stat_poured_litres, loose_slide, knocks])
+		if not _perf_process_ms.is_empty():
+			var sorted_process: PackedFloat32Array = _perf_process_ms.duplicate()
+			sorted_process.sort()
+			var sorted_physics: PackedFloat32Array = _perf_physics_ms.duplicate()
+			sorted_physics.sort()
+			print("[perf] peer=%d frames=%d process_ms_p50=%.2f process_ms_p99=%.2f physics_ms_p50=%.2f physics_ms_p99=%.2f players=%d" % [
+				multiplayer.get_unique_id(), sorted_process.size(),
+				sorted_process[sorted_process.size() / 2], sorted_process[int(sorted_process.size() * 0.99)],
+				sorted_physics[sorted_physics.size() / 2], sorted_physics[int(sorted_physics.size() * 0.99)],
+				_session.players().size()])
 		var w: WeatherState = _weather.current()
 		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
 			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,

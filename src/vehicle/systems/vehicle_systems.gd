@@ -41,6 +41,11 @@ var _line_lamps: Array[PanelLamp] = []
 var _fuse_lamp: PanelLamp
 var _stove_light: OmniLight3D
 var _searchlight: SpotLight3D
+var _engine_sound: AudioStreamPlayer3D
+var _stove_sound: AudioStreamPlayer3D
+var _relay_sound: AudioStreamPlayer3D
+var _last_levels: PackedInt32Array = PackedInt32Array()
+var _last_fuse: bool = false
 
 
 func setup(p_crawler: Crawler, p_fuel: FuelConfig, p_generator: GeneratorConfig, p_heat: HeatConfig) -> void:
@@ -54,6 +59,7 @@ func setup(p_crawler: Crawler, p_fuel: FuelConfig, p_generator: GeneratorConfig,
 	reset()
 	_build_interactables()
 	_build_cab_instruments()
+	_build_sounds()
 	_build_synchronizer()
 	crawler.hatch_used.connect(_on_hatch_used)
 
@@ -200,6 +206,7 @@ func _process(_delta: float) -> void:
 		_line_lamps[i].set_on(powered and i < levels.size() and levels[i] > 0)
 	_fuse_lamp.set_on(fuse_time_left > 0.0)
 	_stove_light.visible = stove_lit
+	_update_sounds()
 	if _searchlight != null:
 		var beam: int = line_output(DataTypes.PowerLine.SEARCHLIGHT_SONAR)
 		_searchlight.visible = beam > 0
@@ -288,6 +295,43 @@ func _build_cab_instruments() -> void:
 	_stove_light.omni_range = 4.0
 	_stove_light.position = CrawlerLayout.stove_box(hull).get_center() + Vector3(-0.6, 0.2, 0.0)
 	add_child(_stove_light)
+
+
+# --- Sound (synthesized, see ProceduralSounds) -------------------------------
+
+func _build_sounds() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var hull: Vector3 = crawler.config.hull_size
+	_engine_sound = _sound_at("EngineSound", ProceduralSounds.diesel_loop(), Vector3(0.0, 0.0, -hull.z * 0.25), 3.0)
+	_stove_sound = _sound_at("StoveSound", ProceduralSounds.stove_loop(), CrawlerLayout.stove_box(hull).get_center(), 0.6)
+	_relay_sound = _sound_at("RelaySound", ProceduralSounds.relay_click(), CrawlerLayout.breaker_switch_box(hull, 0).get_center(), 0.8)
+	_engine_sound.play()
+	_stove_sound.play()
+
+
+func _sound_at(node_name: String, stream: AudioStream, at: Vector3, unit_size: float) -> AudioStreamPlayer3D:
+	var player := AudioStreamPlayer3D.new()
+	player.name = node_name
+	player.stream = stream
+	player.unit_size = unit_size
+	player.position = at
+	add_child(player)
+	return player
+
+
+func _update_sounds() -> void:
+	if _engine_sound == null:
+		return
+	var load_share: float = clampf(crawler.speed_kmh() / maxf(crawler.config.max_speed * 3.6, 1.0), 0.0, 1.0)
+	_engine_sound.volume_db = 0.0 if engine_on else -80.0
+	_engine_sound.pitch_scale = lerpf(_engine_sound.pitch_scale, 0.85 + 0.6 * load_share, 0.05)
+	_stove_sound.volume_db = -4.0 if stove_lit else -80.0
+	var fuse: bool = fuse_time_left > 0.0
+	if (levels != _last_levels and not _last_levels.is_empty()) or fuse != _last_fuse:
+		_relay_sound.play()
+	_last_levels = levels.duplicate()
+	_last_fuse = fuse
 
 
 func _build_synchronizer() -> void:

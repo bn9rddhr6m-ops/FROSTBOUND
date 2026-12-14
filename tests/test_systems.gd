@@ -16,6 +16,7 @@ func _init() -> void:
 	_check_generator()
 	_check_cabin()
 	_check_body()
+	_check_sounds()
 	if _errors.is_empty():
 		print("OK")
 		quit(0)
@@ -100,3 +101,13 @@ func _check_body() -> void:
 	_expect(BodyHeat.rate(HEAT, false, 15.0, false) > 0.0, "body: a warm cabin must warm you")
 	_expect(BodyHeat.rate(HEAT, false, -20.0, false) < 0.0, "body: a frozen cabin must chill you")
 	_expect(BodyHeat.rate(HEAT, false, -20.0, true) >= HEAT.body_recover_stove, "body: a lit stove warms even in a frozen cabin")
+
+
+## Synthesized sounds build and loop where they should (nothing to license).
+func _check_sounds() -> void:
+	for pair: Array in [["horn", ProceduralSounds.horn(), false], ["wind", ProceduralSounds.wind_loop(), true],
+			["diesel", ProceduralSounds.diesel_loop(), true], ["stove", ProceduralSounds.stove_loop(), true],
+			["relay", ProceduralSounds.relay_click(), false], ["whine", ProceduralSounds.eater_whine(), true]]:
+		var stream: AudioStreamWAV = pair[1]
+		_expect(stream.data.size() > 1000, "sound %s is empty" % pair[0])
+		_expect((stream.loop_mode == AudioStreamWAV.LOOP_FORWARD) == pair[2], "sound %s loop mode" % pair[0])

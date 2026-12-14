@@ -63,6 +63,10 @@ timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=8 > "$L
 wait "$host_pid"
 check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
 
+# Region greybox: the bot drives the main road on the generated terrain.
+timeout 90 "$GODOT" --headless --path . -- --host --region --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
+check region-drive "$LOG/region.log" "\[report\].*crawler_pos=\(-?[0-9.]+, [0-9.]+, -(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4})\.[0-9]+\).*grounded=true"
+
 # Seeded map: the client rebuilds exactly the host's plan from the seed alone,
 # and a new match gets a new seed.
 timeout 60 "$GODOT" --headless --path . -- --host --seed=42 --quick-start --bot-evac --bot-restart --quit-after=40 > "$LOG/seed-host.log" 2>&1 &

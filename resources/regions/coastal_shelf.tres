@@ -113,6 +113,10 @@ position = Vector3(600, 0, -1400)
 
 [resource]
 script = ExtResource("4_vj6gs")
+entry_position = Vector3(0, 0, 0)
+outpost_position = Vector3(0, 0, -1500)
+exit_position = Vector3(0, 0, -2400)
+size_m = 3000.0
 slots = Array[ExtResource("5_efg5c")]([SubResource("Resource_l5ufg"), SubResource("Resource_3d0d0"), SubResource("Resource_kc31h"), SubResource("Resource_ys3vw"), SubResource("Resource_r4jpb")])
 roads = Array[ExtResource("1_bf620")]([SubResource("Resource_nn5fb"), SubResource("Resource_teet0"), SubResource("Resource_ox35o"), SubResource("Resource_3eolw"), SubResource("Resource_kjtj5"), SubResource("Resource_g16lu"), SubResource("Resource_6wjj1"), SubResource("Resource_82yub"), SubResource("Resource_5itht"), SubResource("Resource_iyyac")])
 id = &"coastal_shelf"

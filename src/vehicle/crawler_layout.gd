@@ -130,6 +130,26 @@ static func driver_seat_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
 	return _box(-1.35, -0.45, CAB_Y_FRONT - 1.95, CAB_Y_FRONT - 1.15, FLOOR_Z, FLOOR_Z + 0.5)
 
 
+## Hitch between tractor and living module (model y forward 0.35, 0.8 m up):
+## the joint the rear section bends about (crawler-local).
+static func hitch_point() -> Vector3:
+	return _m(0.0, 0.35, 0.8)
+
+
+## Where the module's rear track run ends on the ground, model y.
+const REAR_GROUND_Y: float = -10.0
+
+
+## Rear-end ground point of the living module at rest (crawler-local).
+static func rear_ground_point() -> Vector3:
+	return _m(0.0, REAR_GROUND_Y, 0.0)
+
+
+## True for crawler-local points that belong to the living module (behind the hitch).
+static func in_rear_section(local_point: Vector3) -> bool:
+	return local_point.z > hitch_point().z
+
+
 ## Outer bounds of the two sections (crawler-local): tractor with blade, then
 ## the living module. For snow shields and similar volumes around the model.
 static func exterior_boxes() -> Array[AABB]:

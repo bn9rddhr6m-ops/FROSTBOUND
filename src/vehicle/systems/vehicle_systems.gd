@@ -322,7 +322,7 @@ func _add_interactable(item: Interactable, box: AABB) -> void:
 	visual.name = item.name
 	visual.mesh = mesh
 	visual.position = box.get_center()
-	add_child(visual)
+	crawler.attach_visual(visual, self)
 
 
 func _build_cab_instruments() -> void:
@@ -349,13 +349,13 @@ func _build_cab_instruments() -> void:
 		var lamp := PanelLamp.new()
 		lamp.name = "LineLamp%d" % i
 		lamp.position = CrawlerLayout.breaker_lamp_point(hull, i)
-		add_child(lamp)
+		crawler.attach_visual(lamp, self)
 		lamp.build(Color(1.0, 0.75, 0.3))
 		_line_lamps.append(lamp)
 	_fuse_lamp = PanelLamp.new()
 	_fuse_lamp.name = "FuseLamp"
 	_fuse_lamp.position = CrawlerLayout.fuse_lamp_point(hull, generator_config.lines.size())
-	add_child(_fuse_lamp)
+	crawler.attach_visual(_fuse_lamp, self)
 	_fuse_lamp.build(Color(1.0, 0.1, 0.05))
 
 	_stove_light = OmniLight3D.new()
@@ -364,7 +364,7 @@ func _build_cab_instruments() -> void:
 	_stove_light.light_energy = 1.4
 	_stove_light.omni_range = 4.0
 	_stove_light.position = CrawlerLayout.stove_box(hull).get_center() + Vector3(-0.6, 0.2, 0.0)
-	add_child(_stove_light)
+	crawler.attach_visual(_stove_light, self)
 
 
 # --- Sound (synthesized, see ProceduralSounds) -------------------------------

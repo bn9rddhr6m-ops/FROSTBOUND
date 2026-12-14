@@ -331,4 +331,4 @@ func _build_slot_marks() -> void:
 		label.rotation.x = -PI * 0.5
 		label.position.y = 0.01
 		mark.add_child(label)
-		crawler.add_child(mark)
+		crawler.attach_visual(mark, crawler)

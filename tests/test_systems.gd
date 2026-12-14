@@ -16,6 +16,7 @@ func _init() -> void:
 	_check_generator()
 	_check_cabin()
 	_check_body()
+	_check_articulation()
 	_check_sounds()
 	_check_hull()
 	if _errors.is_empty():
@@ -102,6 +103,25 @@ func _check_body() -> void:
 	_expect(BodyHeat.rate(HEAT, false, 15.0, false) > 0.0, "body: a warm cabin must warm you")
 	_expect(BodyHeat.rate(HEAT, false, -20.0, false) < 0.0, "body: a frozen cabin must chill you")
 	_expect(BodyHeat.rate(HEAT, false, -20.0, true) >= HEAT.body_recover_stove, "body: a lit stove warms even in a frozen cabin")
+
+
+## The hitch bends the way the crawler turns, within its stops, at the rams' rate.
+func _check_articulation() -> void:
+	var right: float = Articulation.target_yaw(8.0, -0.3)
+	_expect(right > 0.2 and right < Articulation.MAX_YAW, "right turn swings the module right: %.2f" % right)
+	_expect(is_equal_approx(Articulation.target_yaw(8.0, 0.3), -right), "left turn mirrors the right one")
+	_expect(absf(Articulation.target_yaw(8.0, 0.0)) < 0.001, "straight ahead: no bend")
+	_expect(is_equal_approx(Articulation.target_yaw(0.0, -1.0), Articulation.MAX_YAW), "pivot turn on the spot: joint at its stop")
+	_expect(Articulation.target_yaw(-3.0, -0.3) < 0.0, "reversing in a right-hand yaw bends the other way")
+	_expect(Articulation.target_pitch(0.5, 10.0) < 0.0, "ground rising behind lifts the rear end")
+	_expect(is_equal_approx(Articulation.target_pitch(-5.0, 10.0), Articulation.MAX_PITCH), "pitch has stops")
+	var joint := Articulation.new()
+	joint.step(0.5, Articulation.MAX_YAW, 0.0)
+	_expect(is_equal_approx(joint.yaw, Articulation.YAW_RATE * 0.5), "rams limit the swing rate")
+	var pivot := Vector3(0.0, -1.5, -1.6)
+	_expect(joint.rear_transform(pivot) * pivot == pivot, "the hitch itself does not move")
+	var tail: Vector3 = joint.rear_transform(pivot) * (pivot + Vector3(0.0, 0.0, 9.0))
+	_expect(tail.x > 0.5, "positive yaw puts the rear end to the right: %s" % tail)
 
 
 ## Synthesized sounds build and loop where they should (nothing to license).

@@ -54,6 +54,7 @@ enum CargoCategory {
 	SUPPLIES,  ## Food, medkits, flares, spare parts.
 	CONTRACT,  ## Guild delivery jobs, often with handling rules.
 	ANOMALY,   ## Anomaly cores and blueprints.
+	INTEL,     ## Logbooks, maps, forecasts: reveal slot states and weather ahead.
 }
 
 ## What a sector mostly is. GUESS: a first list to drive generation and map icons.
@@ -83,4 +84,37 @@ enum Stat {
 	WINCH_LENGTH,          ## Metres.
 	VISIBILITY,            ## Metres, mostly from weather.
 	OUTSIDE_TEMPERATURE,   ## Celsius, mostly from weather.
+}
+
+
+## The five kinds of place on every region map. A region slot fixes the family;
+## the run seed picks which PoiData of that family stands there and its state.
+enum PoiFamily {
+	STATION,    ## Станція магістралі: fuel, supplies. On the main road.
+	INDUSTRY,   ## Промисел: port, mine, ship, lab. Deep interiors, best loot.
+	SIGNAL,     ## Звʼязок: weather station, radio mast. Intel.
+	TRACES,     ## Сліди експедицій: convoys, camps. Contracts, logbooks.
+	HAZARD,     ## Небезпека: thin ice, bridge, rockfall. A shortcut, little loot.
+}
+
+## What the seed did to a place this run. Same scene, different loot and price.
+enum PoiState {
+	LOOTED,     ## Little loot, nearly safe.
+	INTACT,     ## Normal loot, costs search time.
+	BURIED,     ## Normal loot, the entrance must be dug out first.
+	OCCUPIED,   ## Lots of loot, the region's threat waits inside.
+}
+
+## The three kinds of road between region nodes.
+enum RoadKind {
+	MAIN,       ## Магістраль: longest and safest. Never closed by the seed.
+	DETOUR,     ## Обʼїзд: long, passes the loot-rich slots.
+	SHORTCUT,   ## Навпростець: short, runs through the hazard.
+}
+
+## Distance band of a loot marker from where the crawler parks.
+enum LootZone {
+	NEAR,       ## In the crawler's light, up to ~30 m.
+	EDGE,       ## Edge of visibility, ~30-100 m, shrinks in storms.
+	INSIDE,     ## Inside buildings, out of the crawler's light.
 }

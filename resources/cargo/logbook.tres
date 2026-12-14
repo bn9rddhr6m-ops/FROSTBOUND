@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="1_tuujt"]
+
+[resource]
+script = ExtResource("1_tuujt")
+category = 5
+mass_kg = 1.0
+size = Vector3(0.25, 0.05, 0.3)
+id = &"logbook"
+display_name = "Бортовий журнал"
+description = "Записи чужого екіпажу: стан доріг, погода, де що лежить."

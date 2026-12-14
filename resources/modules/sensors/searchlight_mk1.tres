@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_0b26f"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_vk0na"]
+
+[sub_resource type="Resource" id="Resource_1pa8l"]
+script = ExtResource("1_0b26f")
+stat = 7
+value = 60.0
+
+[resource]
+script = ExtResource("2_vk0na")
+slot = 3
+power_line = 3
+power_draw_kw = 4.0
+modifiers = Array[ExtResource("1_0b26f")]([SubResource("Resource_1pa8l")])
+id = &"searchlight_mk1"
+display_name = "Прожектор «Маяк-1»"
+description = "Поворотний прожектор на даху. Відганяє Світлоїдів."
+tags = Array[StringName]([&"starter"])

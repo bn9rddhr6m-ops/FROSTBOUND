@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_6243a"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_pndoa"]
+
+[sub_resource type="Resource" id="Resource_8eoop"]
+script = ExtResource("1_6243a")
+stat = 8
+value = 120.0
+
+[resource]
+script = ExtResource("2_pndoa")
+slot = 3
+power_line = 3
+power_draw_kw = 3.0
+noise = 0.15
+modifiers = Array[ExtResource("1_6243a")]([SubResource("Resource_8eoop")])
+id = &"sonar_mk1"
+display_name = "Ехолот «Крига»"
+description = "Показує тріщини в льоду й рух під снігом. Шумить."
+tags = Array[StringName]([&"starter"])

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="1_mod"]
+
+[resource]
+script = ExtResource("1_mod")
+slot = 0
+fuel_per_minute = 1.2
+heat_output_kw = 3.0
+noise = 0.5
+max_integrity = 300.0
+mass_kg = 2400.0
+id = &"engine_d12"
+display_name = "Дизель Д-12"
+description = "Штатний двигун «Мамонта». Тягне все, гуде на кілометри навколо."
+tags = Array[StringName]([&"starter"])

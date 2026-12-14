@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_handling.gd" id="1_nbepm"]
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="2_iih2e"]
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="3_2bxmo"]
+
+[sub_resource type="Resource" id="Resource_s7eux"]
+script = ExtResource("1_nbepm")
+volatile = true
+
+[sub_resource type="Resource" id="Resource_u7xep"]
+script = ExtResource("3_2bxmo")
+guild_credits = 10
+
+[resource]
+script = ExtResource("2_iih2e")
+category = 0
+mass_kg = 18.0
+size = Vector3(0.35, 0.45, 0.17)
+fuel_litres = 20.0
+value = SubResource("Resource_u7xep")
+handling = SubResource("Resource_s7eux")
+id = &"fuel_can_20l"
+display_name = "Каністра пального"
+description = "20 літрів дизеля."

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="WeatherData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_xpvpu"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="2_6ccfc"]
+
+[sub_resource type="Resource" id="Resource_xhcja"]
+script = ExtResource("1_xpvpu")
+stat = 12
+op = 1
+value = 0.15
+
+[sub_resource type="Resource" id="Resource_gaoac"]
+script = ExtResource("1_xpvpu")
+stat = 13
+value = -12.0
+
+[resource]
+script = ExtResource("2_6ccfc")
+duration_range = Vector2(90, 240)
+modifiers = Array[ExtResource("1_xpvpu")]([SubResource("Resource_xhcja"), SubResource("Resource_gaoac")])
+wind = 0.9
+is_storm = true
+id = &"blizzard"
+display_name = "Хуртовина"
+description = "Вітер збиває з ніг. Радіо тріщить. Міміки прокидаються."

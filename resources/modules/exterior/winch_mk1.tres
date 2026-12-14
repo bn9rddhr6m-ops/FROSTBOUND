@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_d2h04"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_4ux4b"]
+
+[sub_resource type="Resource" id="Resource_ibeci"]
+script = ExtResource("1_d2h04")
+stat = 11
+value = 40.0
+
+[resource]
+script = ExtResource("2_4ux4b")
+slot = 4
+power_line = 4
+power_draw_kw = 8.0
+modifiers = Array[ExtResource("1_d2h04")]([SubResource("Resource_ibeci")])
+id = &"winch_mk1"
+display_name = "Лебідка ЛЕ-2"
+description = "Електролебідка з тросом. Витягує машину й тягне брили."
+tags = Array[StringName]([&"starter"])

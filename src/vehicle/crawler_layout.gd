@@ -101,8 +101,8 @@ static func pieces(_hull: Vector3 = Vector3.ZERO) -> Array[Piece]:
 	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0, fy1, FLOOR_Z, WINDSHIELD_BOTTOM)))
 	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0, fy1, WINDSHIELD_TOP, CAB_CEIL)))
 	result.append(Piece.new(_box(-CAB_X, CAB_X, fy0 + 0.04, fy0 + 0.1, WINDSHIELD_BOTTOM, WINDSHIELD_TOP), true))
-	# dashboard under the windshield
-	result.append(Piece.new(_box(-CAB_X, CAB_X, CAB_Y_FRONT - 0.6, CAB_Y_FRONT, FLOOR_Z, FLOOR_Z + 0.9)))
+	# dashboard under the windshield (drawn by the Dashboard prop)
+	result.append(Piece.new(dashboard_box()))
 	# rear wall with the doorway to the corridor
 	_cross_wall(result, CAB_X, CAB_Y_REAR - t, CAB_Y_REAR, CAB_CEIL, hw, door_top)
 
@@ -186,9 +186,11 @@ static func hatch_outside_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
 	return _m(0.0, LIV_Y_REAR - 1.9, 0.4)
 
 
-## Spawn point `slot` (0..3) on the living-module floor, clear of the cargo slots.
+## Spawn point `slot` (0..3): a 2 x 2 group in the aisle between the bunks and
+## the cargo bays, a couple of metres from the stove, clear of the hatch.
 static func spawn_point(_hull: Vector3, slot: int) -> Vector3:
-	return _m(-1.8 + 0.7 * float(slot % 4), LIV_Y_REAR + 4.4, FLOOR_Z + 0.05)
+	var s: int = slot % 4
+	return _m(-0.75 + 0.8 * float(s % 2), LIV_Y_REAR + 2.6 + 0.9 * float(s / 2), FLOOR_Z + 0.05)
 
 
 ## The stove block, rear right corner of the living module (crawler-local).
@@ -239,8 +241,57 @@ static func cargo_slot_box(_hull: Vector3, index: int) -> AABB:
 
 ## Fuel filler pipe on the rear wall, left of the hatch (crawler-local).
 static func fuel_filler_box(_hull: Vector3 = Vector3.ZERO) -> AABB:
-	var x: float = -DOOR_WIDTH * 0.5 - 0.7
+	var x: float = -DOOR_WIDTH * 0.5 - 0.35
 	return _box(x - 0.2, x + 0.2, LIV_Y_REAR, LIV_Y_REAR + 0.25, FLOOR_Z + 0.8, FLOOR_Z + 1.2)
+
+
+## Dashboard under the windshield (crawler-local), collision and prop footprint.
+static func dashboard_box() -> AABB:
+	return _box(-CAB_X, CAB_X, CAB_Y_FRONT - 0.6, CAB_Y_FRONT, FLOOR_Z, FLOOR_Z + 0.9)
+
+
+## Two-tier bunks `index` (0, 1) along the living module's left wall, from the rear.
+const BUNK_COUNT: int = 2
+
+
+static func bunk_box(index: int) -> AABB:
+	var y0: float = LIV_Y_REAR + 0.2 + 2.1 * float(index)
+	return _box(-LIV_X, -LIV_X + 0.8, y0, y0 + 2.0, FLOOR_Z, FLOOR_Z + 1.95)
+
+
+## Workbench on the left wall, forward of the bunks, under the breaker panel's rear end.
+static func workbench_box() -> AABB:
+	return _box(-LIV_X, -LIV_X + 0.65, LIV_Y_REAR + 4.5, LIV_Y_REAR + 6.1, FLOOR_Z, FLOOR_Z + 0.95)
+
+
+## Navigator's chart table on the right wall, forward of the cargo bays.
+static func map_table_box() -> AABB:
+	return _box(LIV_X - 1.0, LIV_X, LIV_Y_FRONT - 2.05, LIV_Y_FRONT - 0.75, FLOOR_Z, FLOOR_Z + 0.8)
+
+
+## Furniture the crew walks around (interior-proxy collision), crawler-local.
+## Stove, seats, hatch and the controls have their own collision.
+static func furniture_boxes() -> Array[AABB]:
+	var out: Array[AABB] = [workbench_box(), map_table_box()]
+	for i: int in BUNK_COUNT:
+		out.append(bunk_box(i))
+	return out
+
+
+## Caged ceiling lamps (crawler-local, at the ceiling): module x3, corridor, cab.
+static func ceiling_lamp_points() -> PackedVector3Array:
+	return PackedVector3Array([
+		_m(0.0, LIV_Y_REAR + 1.6, LIV_CEIL),
+		_m(0.0, (LIV_Y_FRONT + LIV_Y_REAR) * 0.5, LIV_CEIL),
+		_m(0.0, LIV_Y_FRONT - 1.6, LIV_CEIL),
+		_m(0.0, (LIV_Y_FRONT + CAB_Y_REAR) * 0.5, CORRIDOR_CEIL),
+		_m(0.0, (CAB_Y_FRONT + CAB_Y_REAR) * 0.5 - 0.4, CAB_CEIL),
+	])
+
+
+## Model point helper for other scripts placing props (x right, y forward, z up).
+static func model_point(x: float, y: float, z: float) -> Vector3:
+	return _m(x, y, z)
 
 
 ## Gameplay beacon on the cab roof (matches the amber lamp of the model), crawler-local.

@@ -134,6 +134,11 @@ func attach_visual(node: Node3D, fallback_parent: Node) -> void:
 		fallback_parent.add_child(node)
 
 
+## True when the furnished interior (props) is drawn; systems then skip their placeholder boxes.
+func has_furnished_interior() -> bool:
+	return visuals != null and visuals.furnishing != null and visuals.furnishing.has_props()
+
+
 ## Crawler-local transform of the living module: rest pose -> bent about the hitch.
 func rear_section_transform() -> Transform3D:
 	return articulation.rear_transform(CrawlerLayout.hitch_point())
@@ -408,6 +413,9 @@ func _build_interior_proxy() -> void:
 	interior_space.add_child(walls)
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces(config.hull_size):
 		walls.add_child(_box_collision(piece.box))
+
+	for box: AABB in CrawlerLayout.furniture_boxes():
+		walls.add_child(_box_collision(box))
 
 	driver_seat = Seat.new()
 	driver_seat.name = "DriverSeat"

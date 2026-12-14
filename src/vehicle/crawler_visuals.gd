@@ -25,9 +25,6 @@ const WORKLIGHT_MIN_W: float = 300.0
 ## Light markers come from Blender empties whose -Z pointed along the beam; after
 ## the Y-up conversion that axis is the node's -Y. A light shines along its -Z.
 const BEAM_BASIS: Basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
-const INTERIOR_WALL_COLOR: Color = Color(0.28, 0.3, 0.27)
-const INTERIOR_FLOOR_COLOR: Color = Color(0.12, 0.11, 0.1)
-const INTERIOR_GLASS_COLOR: Color = Color(0.6, 0.75, 0.85, 0.12)
 
 var crawler: Crawler
 var model: Node3D
@@ -48,6 +45,8 @@ var _rear_body_rest: Transform3D
 ## Bends with the living module (crawler-local rest coordinates inside).
 ## Anything drawn in the module hangs here, see Crawler.attach_visual.
 var rear_anchor: Node3D
+## Shell and furniture of the interior (CrawlerInterior).
+var furnishing: CrawlerInterior
 
 
 func build(p_crawler: Crawler) -> void:
@@ -75,8 +74,9 @@ func summary() -> String:
 		travel += absf(float(belt_travel[key]))
 	if not belt_travel.is_empty():
 		travel /= belt_travel.size()
-	return "model=%s belts=%d spinners=%d lights=%d travel=%.1f hitch_yaw=%.1f hitch_pitch=%.1f" % [
-		model != null, _belts.size(), _spinners.size(), _beacons.size(), travel,
+	return "model=%s belts=%d spinners=%d lights=%d props=%d travel=%.1f hitch_yaw=%.1f hitch_pitch=%.1f" % [
+		model != null, _belts.size(), _spinners.size(), _beacons.size(),
+		furnishing.placed if furnishing != null else 0, travel,
 		rad_to_deg(crawler.articulation.yaw), rad_to_deg(crawler.articulation.pitch)]
 
 
@@ -267,28 +267,19 @@ func _add_smoke(marker: Node3D) -> void:
 
 
 func _build_interior() -> void:
-	var wall_material := _material(INTERIOR_WALL_COLOR, 0.8, 0.3)
-	var floor_material := _material(INTERIOR_FLOOR_COLOR, 0.9, 0.4)
-	var glass_material := _material(INTERIOR_GLASS_COLOR, 0.05, 0.0)
-	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var interior := Node3D.new()
 	interior.name = "Interior"
 	_root.add_child(interior)
 	rear_anchor = Node3D.new()
 	rear_anchor.name = "InteriorRear"
 	_root.add_child(rear_anchor)
-	var floor_top: float = CrawlerLayout.floor_top()
-	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces():
-		var material: StandardMaterial3D = wall_material
-		if piece.glass:
-			continue  # the model's own windshield is visible from inside
-		if absf(piece.box.end.y - floor_top) < 0.01:
-			material = floor_material
-		var parent: Node3D = rear_anchor if CrawlerLayout.in_rear_section(piece.box.get_center()) else interior
-		parent.add_child(_box_mesh(piece.box, material))
-	interior.add_child(_box_mesh(CrawlerLayout.driver_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
-	interior.add_child(_box_mesh(CrawlerLayout.navigator_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
-	rear_anchor.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
+	furnishing = CrawlerInterior.new(interior, rear_anchor)
+	furnishing.build()
+	if not furnishing.has_props():
+		var seat_material := _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)
+		interior.add_child(_box_mesh(CrawlerLayout.driver_seat_box(), seat_material))
+		interior.add_child(_box_mesh(CrawlerLayout.navigator_seat_box(), seat_material))
+	rear_anchor.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.3, 0.33, 0.3), 0.6, 0.6)))
 	for i: int in CrawlerLayout.cabin_light_points().size():
 		var light := OmniLight3D.new()
 		light.name = "CabinLight" if i == 0 else "CabinLight%d" % i

@@ -1,4 +1,6 @@
-# Юридичний чекліст до релізу FROSTBOUND у Steam
+# Юридичний чекліст до релізу LAST HEAT у Steam
+
+_Нова назва гри — **LAST HEAT** (обрано 14.12.2026; робоча назва раніше — FROSTBOUND / «Крижаний Конвой»)._
 
 Останнє оновлення: 14.12.2026. Правила Steam змінюються, тому перед кожним етапом звіряйтеся з
 посиланнями в кінці документа.
@@ -10,24 +12,27 @@
 
 ---
 
-## 0. Терміново: назва гри
+## 0. Назва гри
 
-У Steam **уже є гра «FrostBound»** (Lyra Studio / Samar Studio, реліз 26.11.2025, зимовий
-роґлайк-декбілдер, є окреме демо):
+**Рішення (14.12.2026):** назву FROSTBOUND змінено на **LAST HEAT**, бо в Steam уже є гра
+«FrostBound» (Lyra Studio / Samar Studio, реліз 26.11.2025, зимовий роґлайк):
 https://store.steampowered.com/app/3649580/FrostBound/
 
-Навіть без зареєстрованої торговельної марки це створює ризик: Valve може відхилити сторінку з назвою,
-яку легко сплутати з іншою грою, власник може подати скаргу, а гравці шукатимуть не ту гру.
+Що вже перевірено для LAST HEAT (14.12.2026):
 
-- ☐ Вирішити: змінити назву (наприклад, на «Крижаний Конвой» / англійський варіант) або додати чітку відмінність
-- ☐ Для фінальної назви перевірити торговельні марки в класах **9** (програмне забезпечення, ігри) і **41** (розваги):
-  - ☐ EUIPO eSearch / TMview (ЄС): https://www.tmdn.org/tmview/
-  - ☐ USPTO (США): https://tmsearch.uspto.gov/
-  - ☐ WIPO Global Brand Database: https://branddb.wipo.int/
-  - ☐ УКРНОІВІ (Україна): https://sis.nipo.gov.ua/
-  - ☐ Пошук у Steam, itch.io, Epic, App Store, Google Play
-- ☐ Перевірити й зареєструвати домен і нікнейми в соцмережах на фінальну назву
-- ☐ Розглянути реєстрацію власної марки (ЄС / Україна) до початку маркетингу
+- ☑ Пошук у Steam за «Last Heat»: ігор з такою назвою немає. Схожа за звучанням
+  [The Last Hearth](https://store.steampowered.com/app/5345710/The_Last_Hearth/) (зимова стратегія,
+  жовтень 2026) — інше слово, але варто стежити, щоб маркетинг не плутали
+- ☑ Вебпошук: є лише безкоштовна браузерна гра з геймджему GMTK 2026 на itch.io
+  (https://theyoler-studio.itch.io/last-heat) — не зареєстрована марка, але знати про неї варто
+- ☑ Пошук у базі США (через Justia / Markinton): марки «LAST HEAT» не знайдено
+- ☐ EUIPO / TMview (ЄС): https://www.tmdn.org/tmview/ — автоматично перевірити не вдалося, перевірити вручну
+- ☐ WIPO Global Brand Database: https://branddb.wipo.int/
+- ☐ УКРНОІВІ (Україна): https://sis.nipo.gov.ua/
+- ☐ Пошук в Epic, App Store, Google Play, itch.io
+- ☐ Перевірити й зареєструвати домен і нікнейми в соцмережах
+- ☐ Розглянути реєстрацію власної марки (ЄС / Україна) у класах **9** і **41** до початку маркетингу
+- ☐ Перейменувати проєкт у коді, README, `project.godot` і репозиторії (після злиття прототипних PR)
 
 ## 1. Ліцензії на все стороннє
 
@@ -102,7 +107,7 @@ https://store.steampowered.com/app/3649580/FrostBound/
 
 - ☐ Вирішити, чи потрібна власна EULA. Якщо ні — діє стандартна угода підписника Steam
 - ☐ Якщо так — розмістити її в Steamworks у розділі **Installation → EULA** (не в Legal Lines)
-- ☐ Юридичні рядки (Legal Lines): «© 2027 [юридична назва]. FROSTBOUND — торговельна марка
+- ☐ Юридичні рядки (Legal Lines): «© 2027 [юридична назва]. LAST HEAT — торговельна марка
   [власник]. Godot Engine — MIT License» тощо
 
 ### Політика приватності і GDPR
@@ -168,3 +173,4 @@ GDPR застосовується до всіх, хто обробляє дан�
 - Зміни в розкритті ШІ (січень 2026): https://www.videogameschronicle.com/news/valve-has-significantly-rewritten-steams-rules-for-how-developers-much-disclose-ai-use
 - Godot — Complying with licenses: https://docs.godotengine.org/en/stable/about/complying_with_licenses.html
 - Наявна гра «FrostBound» у Steam: https://store.steampowered.com/app/3649580/FrostBound/
+- Пошук «Last Heat» у Steam: https://store.steampowered.com/search/?term=last+heat

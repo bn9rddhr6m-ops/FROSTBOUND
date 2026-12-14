@@ -20,6 +20,7 @@ extends Node
 ##   --bot-breaker          local player flips the heating switch once after 3 s (trips the fuse)
 ##   --time-scale=N         run the game N times faster (long balance tests)
 ##   --quit-on-result       report and quit 1 s after the match ends
+##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
@@ -28,6 +29,8 @@ const SESSION_CONFIG: SessionConfig = preload("res://resources/session/mvp_sessi
 const FUEL_CONFIG: FuelConfig = preload("res://resources/power/fuel_mvp.tres")
 const GENERATOR_CONFIG: GeneratorConfig = preload("res://resources/power/generator_mvp.tres")
 const HEAT_CONFIG: HeatConfig = preload("res://resources/heat/heat_mvp.tres")
+## Region whose map and seeded content this build plays.
+const REGION_ID: StringName = &"coastal_shelf"
 ## --bot-crawl drives stop-and-go: full throttle for CRAWL_PUSH s, then coasts
 ## for the rest of CRAWL_PERIOD. Keyboard throttle is all-or-nothing, so this
 ## is how a real driver creeps along for crew climbing back in.
@@ -60,6 +63,7 @@ var _quick_start: bool = false
 var _bot_breaker: bool = false
 var _quit_on_result: bool = false
 var _session: GameSession
+var _run: RunDirector
 
 
 func _ready() -> void:
@@ -191,6 +195,10 @@ func _start_world() -> void:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT:
 				get_tree().create_timer(1.0).timeout.connect(_report_and_quit))
+	_run = RunDirector.new()
+	_run.name = "RunDirector"
+	_world.add_child(_run)
+	_run.setup(ContentLibrary.region_map(REGION_ID), _session)
 	if _bot_restart:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT and multiplayer.is_server():
@@ -284,6 +292,8 @@ func _handle_cmdline() -> void:
 			_bot_restart = true
 		elif arg.begins_with("--bot-sortie="):
 			_bot_sorties = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--seed="):
+			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
 		elif arg == "--quick-start":
 			_quick_start = true
 		elif arg == "--bot-breaker":
@@ -362,6 +372,8 @@ func _report_and_quit() -> void:
 				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
 				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
+		if _run != null and _run.plan != null:
+			print("[run] peer=%d plans=%d %s" % [multiplayer.get_unique_id(), _run.plans_built, _run.plan.describe()])
 		print("[session] peer=%d phase=%s time=%.1f victory=%s matches=%d match_time=%.0f reason=%s" % [
 			multiplayer.get_unique_id(), GameSession.Phase.keys()[_session.phase], _session.phase_time,
 			_session.victory, _session.matches_started, _session.match_time, _session.result_reason])

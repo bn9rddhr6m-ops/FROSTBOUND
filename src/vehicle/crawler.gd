@@ -1,0 +1,314 @@
+class_name Crawler
+extends RigidBody3D
+## The KV-4 "Mammoth" tracked crawler.
+##
+## Networking: the host simulates the physics; clients receive the transform
+## through a MultiplayerSynchronizer and smooth toward it (frozen, kinematic).
+##
+## Interior: players never stand on this moving body. They walk inside a static
+## copy of the interior (the "interior proxy", see `interior_space`), and their
+## avatars are drawn at `interior_to_world(...)`. This removes jitter, floor
+## clipping and being flung out on turns, at the cost of players not feeling
+## inertia physically (that can be faked later with camera sway).
+
+const WORLD_LAYER: int = 1 << 0
+const INTERIOR_LAYER: int = 1 << 1
+const VEHICLE_LAYER: int = 1 << 3
+## Drive input from the driver expires after this long without updates.
+const INPUT_TIMEOUT_MSEC: int = 400
+const NET_SMOOTHING: float = 18.0
+
+const HULL_COLOR: Color = Color(0.32, 0.27, 0.22)
+const TRACK_COLOR: Color = Color(0.09, 0.09, 0.1)
+const GLASS_COLOR: Color = Color(0.6, 0.75, 0.85, 0.18)
+
+var config: CrawlerConfig
+## Static node holding interior collision. Its global transform never changes.
+var interior_space: Node3D
+var driver_seat: Seat
+
+## Replicated from the host.
+var driver_peer_id: int = 0
+var net_transform: Transform3D = Transform3D.IDENTITY
+
+var throttle: float = 0.0
+var steer: float = 0.0
+var _last_input_msec: int = 0
+var _ray_origins: PackedVector3Array = PackedVector3Array()
+var _grounded_contacts: int = 0
+
+
+## Builds collision, visuals, interior proxy and sync. Call once, after both this
+## node and `p_interior` are in the tree. Must run identically on every peer.
+func build(p_config: CrawlerConfig, p_interior: Node3D) -> void:
+	config = p_config
+	interior_space = p_interior
+	mass = config.mass
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = config.center_of_mass
+	collision_layer = VEHICLE_LAYER
+	collision_mask = WORLD_LAYER
+	can_sleep = false
+	net_transform = global_transform
+
+	_build_chassis_collision()
+	_build_visuals()
+	_build_interior_proxy()
+	_build_ray_origins()
+	_build_synchronizer()
+	_apply_network_role()
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+
+
+## Maps a transform from interior-proxy space into the world, at the crawler's
+## current (render-interpolated) pose.
+func interior_to_world(interior_xf: Transform3D) -> Transform3D:
+	return get_global_transform_interpolated() * interior_space.global_transform.affine_inverse() * interior_xf
+
+
+func speed_kmh() -> float:
+	return linear_velocity.length() * 3.6
+
+
+func is_grounded() -> bool:
+	return _grounded_contacts > 0
+
+
+# --- RPCs (host is authoritative) -------------------------------------------
+
+@rpc("any_peer", "call_local", "reliable")
+func request_driver_seat() -> void:
+	if not multiplayer.is_server():
+		return
+	if driver_peer_id == 0:
+		driver_peer_id = multiplayer.get_remote_sender_id()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_leave_driver_seat() -> void:
+	if not multiplayer.is_server():
+		return
+	if driver_peer_id == multiplayer.get_remote_sender_id():
+		_release_driver()
+
+
+@rpc("any_peer", "call_local", "unreliable_ordered")
+func submit_drive_input(p_throttle: float, p_steer: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != driver_peer_id:
+		return
+	throttle = clampf(p_throttle, -1.0, 1.0)
+	steer = clampf(p_steer, -1.0, 1.0)
+	_last_input_msec = Time.get_ticks_msec()
+
+
+# --- Simulation -------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		if Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
+			throttle = 0.0
+			steer = 0.0
+		net_transform = global_transform
+	else:
+		var weight: float = clampf(delta * NET_SMOOTHING, 0.0, 1.0)
+		global_transform = global_transform.interpolate_with(net_transform, weight)
+
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if freeze:
+		return
+	var space: PhysicsDirectSpaceState3D = state.get_space_state()
+	var xf: Transform3D = state.transform
+	var up: Vector3 = xf.basis.y
+	var forward: Vector3 = -xf.basis.z
+	var right: Vector3 = xf.basis.x
+	var ray_length: float = config.suspension_rest_length + config.wheel_radius
+	var drive_per_contact: float = config.max_drive_force / float(config.wheels_per_side)
+	var forward_speed: float = state.linear_velocity.dot(forward)
+	var coasting: bool = absf(throttle) < 0.05 and absf(steer) < 0.05
+	var drag: float = config.brake_grip if coasting else config.rolling_resistance
+	var exclude: Array[RID] = [get_rid()]
+	_grounded_contacts = 0
+
+	for local_origin: Vector3 in _ray_origins:
+		var origin: Vector3 = xf * local_origin
+		var query := PhysicsRayQueryParameters3D.create(origin, origin - up * ray_length, WORLD_LAYER, exclude)
+		var hit: Dictionary = space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		_grounded_contacts += 1
+		var hit_position: Vector3 = hit["position"]
+		var compression: float = ray_length - origin.distance_to(hit_position)
+		var offset: Vector3 = origin - xf.origin
+		var point_velocity: Vector3 = state.get_velocity_at_local_position(offset)
+
+		# Suspension spring + damper.
+		var load: float = compression * config.spring_stiffness - point_velocity.dot(up) * config.damping
+		load = maxf(load, 0.0)
+		state.apply_force(up * load, offset)
+
+		# Tracks: differential (skid) steering. Left side is -X.
+		var side: float = signf(local_origin.x)
+		var track_input: float = clampf(throttle - steer * side, -1.0, 1.0)
+		var limiter: float = 1.0
+		if track_input * forward_speed > 0.0:
+			limiter = clampf(1.0 - absf(forward_speed) / config.max_speed, 0.0, 1.0)
+		var traction: Vector3 = forward * track_input * drive_per_contact * limiter
+		traction -= right * point_velocity.dot(right) * config.lateral_grip
+		traction -= forward * point_velocity.dot(forward) * drag
+		var max_traction: float = load * config.friction_coefficient
+		if traction.length() > max_traction:
+			traction = traction.normalized() * max_traction
+		state.apply_force(traction, hit_position - xf.origin)
+
+	if _grounded_contacts > 0:
+		var ground_ratio: float = float(_grounded_contacts) / float(_ray_origins.size())
+		state.apply_torque(-up * steer * config.turn_assist_torque * ground_ratio)
+
+
+# --- Building ---------------------------------------------------------------
+
+func _build_chassis_collision() -> void:
+	var shape := CollisionShape3D.new()
+	shape.name = "Chassis"
+	var box := BoxShape3D.new()
+	box.size = config.hull_size
+	shape.shape = box
+	add_child(shape)
+
+
+func _build_visuals() -> void:
+	var visuals := Node3D.new()
+	visuals.name = "Visuals"
+	add_child(visuals)
+	var hull_material := _material(HULL_COLOR, 0.75, 0.6)
+	var glass_material := _material(GLASS_COLOR, 0.05, 0.0)
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces(config.hull_size):
+		visuals.add_child(_box_mesh(piece.box, glass_material if piece.glass else hull_material))
+	visuals.add_child(_box_mesh(CrawlerLayout.driver_seat_box(config.hull_size), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
+
+	# Tracks, visual only (physics uses raycasts).
+	var track_material := _material(TRACK_COLOR, 0.95, 0.3)
+	var hx: float = config.hull_size.x * 0.5
+	var hy: float = config.hull_size.y * 0.5
+	var hz: float = config.hull_size.z * 0.5
+	for side: float in [-1.0, 1.0]:
+		var x0: float = hx if side > 0.0 else -hx - 0.7
+		visuals.add_child(_box_mesh(AABB(Vector3(x0, -hy - 0.55, -hz - 0.3), Vector3(0.7, 1.3, config.hull_size.z + 0.6)), track_material))
+
+	# Searchlight on the roof, aimed forward and slightly down.
+	var searchlight := SpotLight3D.new()
+	searchlight.name = "Searchlight"
+	searchlight.position = Vector3(0.0, hy + 0.3, -hz + 0.5)
+	searchlight.rotation_degrees = Vector3(-8.0, 0.0, 0.0)
+	searchlight.light_color = Color(1.0, 0.97, 0.9)
+	searchlight.light_energy = 12.0
+	searchlight.spot_range = 90.0
+	searchlight.spot_angle = 18.0
+	searchlight.shadow_enabled = true
+	visuals.add_child(searchlight)
+
+	# Warm cabin light.
+	var cabin_light := OmniLight3D.new()
+	cabin_light.name = "CabinLight"
+	cabin_light.position = Vector3(0.0, hy - 0.5, 0.0)
+	cabin_light.light_color = Color(1.0, 0.68, 0.35)
+	cabin_light.light_energy = 1.6
+	cabin_light.omni_range = 8.0
+	visuals.add_child(cabin_light)
+
+
+func _build_interior_proxy() -> void:
+	var walls := StaticBody3D.new()
+	walls.name = "CrawlerInterior"
+	walls.collision_layer = INTERIOR_LAYER
+	walls.collision_mask = 0
+	interior_space.add_child(walls)
+	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces(config.hull_size):
+		walls.add_child(_box_collision(piece.box))
+
+	driver_seat = Seat.new()
+	driver_seat.name = "DriverSeat"
+	driver_seat.crawler = self
+	driver_seat.collision_layer = INTERIOR_LAYER
+	driver_seat.collision_mask = 0
+	var seat_box: AABB = CrawlerLayout.driver_seat_box(config.hull_size)
+	driver_seat.add_child(_box_collision(seat_box))
+	interior_space.add_child(driver_seat)
+	var seat_top: Vector3 = seat_box.get_center() + Vector3(0.0, seat_box.size.y * 0.5, 0.0)
+	driver_seat.sit_position = interior_space.global_transform * seat_top
+
+
+func _build_ray_origins() -> void:
+	var hz: float = config.hull_size.z * 0.5
+	var y: float = -config.hull_size.y * 0.5 + config.ray_height
+	var n: int = config.wheels_per_side
+	for side: float in [-1.0, 1.0]:
+		for i: int in n:
+			var z: float = lerpf(-hz + 1.0, hz - 1.0, float(i) / float(n - 1))
+			_ray_origins.append(Vector3(side * config.track_half_width, y, z))
+
+
+func _build_synchronizer() -> void:
+	var replication := SceneReplicationConfig.new()
+	var transform_path := NodePath(".:net_transform")
+	var driver_path := NodePath(".:driver_peer_id")
+	replication.add_property(transform_path)
+	replication.property_set_replication_mode(transform_path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	replication.add_property(driver_path)
+	replication.property_set_replication_mode(driver_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sync"
+	sync.replication_config = replication
+	sync.replication_interval = 1.0 / 30.0
+	sync.delta_interval = 1.0 / 30.0
+	add_child(sync)
+
+
+func _apply_network_role() -> void:
+	if multiplayer.is_server():
+		freeze = false
+	else:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+
+
+func _release_driver() -> void:
+	driver_peer_id = 0
+	throttle = 0.0
+	steer = 0.0
+
+
+func _on_peer_disconnected(peer_id: int) -> void:
+	if multiplayer.is_server() and driver_peer_id == peer_id:
+		_release_driver()
+
+
+static func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	return material
+
+
+static func _box_mesh(box: AABB, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = box.size
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = box.get_center()
+	return instance
+
+
+static func _box_collision(box: AABB) -> CollisionShape3D:
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = box.get_center()
+	return collision

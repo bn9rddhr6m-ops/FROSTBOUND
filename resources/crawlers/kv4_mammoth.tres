@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="CrawlerConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/crawler_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+mass = 12000.0
+hull_size = Vector3(5, 3.2, 12)
+center_of_mass = Vector3(0, -1, 0)
+wheels_per_side = 5
+track_half_width = 2.4
+ray_height = 0.6
+suspension_rest_length = 1.0
+wheel_radius = 0.5
+spring_stiffness = 45000.0
+damping = 9000.0
+max_drive_force = 70000.0
+max_speed = 11.0
+lateral_grip = 7000.0
+rolling_resistance = 300.0
+brake_grip = 2500.0
+friction_coefficient = 0.9
+turn_assist_torque = 260000.0

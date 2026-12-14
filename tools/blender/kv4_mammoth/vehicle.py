@@ -84,6 +84,7 @@ def track_samples(circles, pitch):
         L += (b - a).length
     n = int(L / pitch)
     step = L / n
+    track_samples.last_hull = h
     out = []
     si = 0
     for k in range(n):
@@ -175,6 +176,9 @@ def idler(name, c, r, side, mats, coll_):
     return st.done()
 
 
+TRACKS = {}
+
+
 def track_unit(P, unit, y0, mats, coll_, length=5.7, TX=TRACK_X):
     hl = length / 2
     dx = TX - TRACK_X
@@ -187,7 +191,10 @@ def track_unit(P, unit, y0, mats, coll_, length=5.7, TX=TRACK_X):
     nr = max(3, round(length / 2.0))
     rollers = [(y0 - (hl - 1.35) + k * 2 * (hl - 1.35) / (nr - 1), 1.25, 0.12) for k in range(nr)]
     samples, pitch = track_samples([idl, spr] + wheels + rollers, 0.165)
+    TRACKS[unit] = dict(hull=[list(p) for p in track_samples.last_hull], links=len(samples), pitch=pitch, x=TX)
     tv, tf = link_template(pitch)
+    if unit == 'Front':
+        Part('Front_Track_Link', mats['track'], bevel=0.006, seg=1, coll_=coll_).raw(tv, tf).done()
     wheel_objs = []
     for side in (-1, 1):
         xc = side * TX
@@ -507,7 +514,8 @@ def build(coll_, dressing=True):
         xa, xb = side * 0.1, side * 1.95
         lo, hi = min(xa, xb), max(xa, xb)
         gl.box_mm((lo, fy - 0.02, wz0), (hi, fy + 0.03, wz1))
-        P(U, 'interior').box_mm((lo, fy - 0.6, wz0 - 0.3), (hi, fy - 0.3, wz0 - 0.05))
+        if dressing:
+            P(U, 'interior').box_mm((lo, fy - 0.6, wz0 - 0.3), (hi, fy - 0.3, wz0 - 0.05))
         # frame
         for (a, b) in (((lo - 0.06, fy, wz0 - 0.08), (hi + 0.06, fy + 0.09, wz0)),
                        ((lo - 0.06, fy, wz1), (hi + 0.06, fy + 0.09, wz1 + 0.08)),
@@ -948,8 +956,9 @@ def build(coll_, dressing=True):
 
     # interior glow (warm) so the cab windows read as occupied
     lights.append(dict(type='POINT', loc=V((0, 5.6, 3.5)), energy=150, color=(1, 0.6, 0.3), size=0.4))
-    P('Front', 'interior').box_mm((-2.0, 4.3, DECK_TOP), (2.0, 4.4, 4.0))
-    for x in (-0.9, 0.9):   # seats silhouettes
+    if dressing:
+        P('Front', 'interior').box_mm((-2.0, 4.3, DECK_TOP), (2.0, 4.4, 4.0))
+    for x in ((-0.9, 0.9) if dressing else ()):   # seats silhouettes
         P('Front', 'interior').box((x, 5.6, 2.3), (0.6, 0.6, 0.1)).box((x, 5.35, 2.7), (0.6, 0.1, 0.8))
 
     obs = P.done()

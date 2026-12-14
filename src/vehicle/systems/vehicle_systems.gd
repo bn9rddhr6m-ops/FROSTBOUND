@@ -247,6 +247,8 @@ func _add_interactable(item: Interactable, box: AABB) -> void:
 	item.add_child(collision)
 	crawler.interior_space.add_child(item)
 
+	if item is Stove and crawler.has_furnished_interior():
+		return  # the Stove prop is drawn by CrawlerInterior
 	var mesh := BoxMesh.new()
 	mesh.size = box.size
 	var material := StandardMaterial3D.new()

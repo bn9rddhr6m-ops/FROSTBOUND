@@ -40,6 +40,19 @@ python3 -m venv /opt/bvenv && /opt/bvenv/bin/pip install bpy==5.3.1
 /opt/bvenv/bin/python tools/blender/kv4_mammoth/export.py out/ 2048 game
 ```
 
+## Інтер'єр
+
+```bash
+# меблі салону -> kv4_interior.glb (вузли Prop_Stove, Prop_Bunk, Prop_Workbench, Prop_MapTable,
+# Prop_CargoBay, Prop_Seat, Prop_Dashboard, Prop_CeilingLamp; ~36 тис. трикутників)
+/opt/bvenv/bin/python tools/blender/kv4_mammoth/interior.py out/
+# безшовні текстури (numpy + Pillow): рифлена підлога, фарбовані панелі, сталь, дошки, вовна, брезент, карта
+python3 tools/blender/kv4_mammoth/interior_textures.py out/ 1024
+```
+
+Обидва результати лежать в `assets/vehicles/kv4_mammoth/interior/`. Гра (`CrawlerInterior`) ставить меблі
+за коробками з `CrawlerLayout` і замінює матеріали `INT_*` своїми (трипланарні текстури в просторі об'єкта).
+
 ## Що в `.glb`
 
 - Вузли `Front_Body` (тягач разом із зчіпкою) і `Rear_Body` (житловий модуль). Початок координат обох вузлів

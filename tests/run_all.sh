@@ -32,6 +32,8 @@ timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --b
 check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 # The KV-4 model is loaded and its belts and wheels move with the crawler.
 check crawler-model "$LOG/drive.log" "\[visuals\] peer=1 model=true belts=4 spinners=[1-9][0-9]* .*travel=[1-9]"
+# The furnished interior: all 17 props placed (stove, bunks, bench, table, bays, seats, dash, lamps).
+check interior-props "$LOG/drive.log" "\[visuals\] peer=1 .*props=17 "
 # The bot drives a right-hand circle: the living module bends at the hitch.
 check hitch-bends "$LOG/drive.log" "\[visuals\] peer=1 .*hitch_yaw=([1-9]|[1-3][0-9])\.[0-9]"
 

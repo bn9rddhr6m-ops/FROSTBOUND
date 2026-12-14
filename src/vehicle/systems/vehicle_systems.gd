@@ -88,6 +88,15 @@ func line_output(line: DataTypes.PowerLine) -> int:
 	return levels[i]
 
 
+## Host: pour fuel into the tank; returns how much fit.
+func add_fuel(amount: float) -> float:
+	if not multiplayer.is_server():
+		return 0.0
+	var accepted: float = tank.add(amount)
+	_publish()
+	return accepted
+
+
 # --- Requests from crew (host decides) ---------------------------------------
 
 @rpc("any_peer", "call_local", "reliable")
@@ -199,6 +208,9 @@ func _build_interactables() -> void:
 	var stove := Stove.new()
 	stove.name = "Stove"
 	_add_interactable(stove, CrawlerLayout.stove_box(hull))
+	var filler := FuelFiller.new()
+	filler.name = "FuelFiller"
+	_add_interactable(filler, CrawlerLayout.fuel_filler_box(hull))
 	var ignition := Ignition.new()
 	ignition.name = "Ignition"
 	_add_interactable(ignition, CrawlerLayout.ignition_box(hull))

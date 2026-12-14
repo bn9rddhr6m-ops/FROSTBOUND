@@ -10,6 +10,8 @@ const OBSTACLE_COUNT: int = 45
 const CLEAR_RADIUS: float = 30.0
 ## Evac beacon straight ahead of the start (the crawler faces -Z).
 const EVAC_POSITION: Vector3 = Vector3(0.0, 0.0, -160.0)
+## Three full fuel cans behind the start (offsets from the crawler, its rear is +Z).
+const FUEL_CACHE: Array[Vector3] = [Vector3(2.5, 0.0, 14.0), Vector3(3.3, 0.0, 14.0), Vector3(2.9, 0.0, 15.0)]
 ## Obstacles keep this far from the straight start-to-beacon lane, m.
 const LANE_HALF_WIDTH: float = 12.0
 

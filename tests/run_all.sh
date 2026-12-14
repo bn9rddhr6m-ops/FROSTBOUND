@@ -67,6 +67,36 @@ wait "$host_pid"
 check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
 check breaker-from-client "$LOG/host2.log" "\[systems\] peer=1 .*fuse_trips=1"
 
+# Cargo: a loose crate slides when the crawler brakes hard; the tied-down one stays.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-brake --quit-after=12 > "$LOG/brake.log" 2>&1
+check cargo-slides "$LOG/brake.log" "\[cargo\] peer=1 .*secured=1 .*loose_slide_max=([1-9]|0\.[5-9])"
+
+# Cargo: the crawler creeps along, the client (100 ms jitter) fetches 2 cans from outside and pours them in.
+timeout 120 "$GODOT" --headless --path . -- --host --quick-start --bot-crawl --quit-after=50 > "$LOG/carry-host.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --bot-carry=2 --sim-jitter=100 --quit-after=45 > "$LOG/carry.log" 2>&1
+wait "$host_pid"
+check carry "$LOG/carry.log" "\[carry\] finished .*done=2 .*stuck=0"
+check carry-poured "$LOG/carry-host.log" "\[cargo\] peer=1 .*fallen=0 .*secured=3 poured=40"
+
+# Rescue: the host carries a frozen client to the stove and it thaws them.
+timeout 60 "$GODOT" --headless --path . -- --host --quick-start --bot-rescue --quit-after=25 > "$LOG/rescue.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=30 > "$LOG/rescue-client.log" 2>&1
+wait "$host_pid"
+check rescue "$LOG/rescue.log" "\[rescue\] carried to the stove, thawed [0-5]\.[0-9] s"
+
+# Region loot becomes real cargo, on the client too, and none of it falls through the ground.
+timeout 120 "$GODOT" --headless --path . -- --host --region --quick-start --quit-after=16 > "$LOG/loot-host.log" 2>&1 &
+host_pid=$!
+sleep 3
+timeout 120 "$GODOT" --headless --path . -- --join=127.0.0.1 --quit-after=10 > "$LOG/loot-client.log" 2>&1
+wait "$host_pid"
+check loot-spawned "$LOG/loot-host.log" "\[cargo\] spawned [1-9][0-9]* loot items"
+check loot-on-client "$LOG/loot-client.log" "\[cargo\] peer=[0-9]+ items=[1-9][0-9]+ fallen=0"
+
 # No refuelling: full throttle until the tank runs dry, then the crew freezes.
 # 10x game speed: about 20 game minutes in 2 real minutes.
 timeout 400 "$GODOT" --headless --path . -- --host --quick-start --bot-drive --time-scale=10 --quit-on-result --quit-after=1800 > "$LOG/stall.log" 2>&1

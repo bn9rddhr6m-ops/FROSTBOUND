@@ -30,6 +30,39 @@ const SURFACES: Dictionary = {
 	"tread_plate": ["metal_plate", "1k", 1.0, Color(1.0, 1.0, 1.0)],
 	"planks": ["weathered_planks", "1k", 2.0, Color(1.0, 1.0, 1.0)],
 	"blue_planks": ["blue_painted_planks", "1k", 2.0, Color(1.0, 1.0, 1.0)],
+	"tiles": ["long_white_tiles", "1k", 1.2, Color(0.92, 0.95, 0.95)],
+	"ceiling": ["ceiling_interior", "1k", 2.0, Color(0.95, 0.93, 0.88)],
+	"linoleum_brown": ["linoleum_brown", "1k", 2.0, Color(1.0, 1.0, 1.0)],
+}
+
+## Plain painted or simple surfaces: colour, roughness, metallic.
+const FLAT: Dictionary = {
+	"steel": [Color(0.42, 0.43, 0.44), 0.45, 0.85],
+	"dark_steel": [Color(0.1, 0.1, 0.1), 0.6, 0.7],
+	"white_trim": [Color(0.8, 0.8, 0.76), 0.55, 0.0],
+	"yellow": [Color(0.85, 0.62, 0.05), 0.5, 0.0],
+	"black": [Color(0.03, 0.03, 0.03), 0.6, 0.0],
+	"red": [Color(0.6, 0.06, 0.04), 0.45, 0.0],
+	"rubber": [Color(0.03, 0.03, 0.03), 0.9, 0.0],
+	"cable": [Color(0.02, 0.02, 0.02), 0.7, 0.0],
+	"paper": [Color(0.83, 0.8, 0.7), 0.9, 0.0],
+	"fabric": [Color(0.22, 0.24, 0.2), 0.95, 0.0],
+	"parka": [Color(0.12, 0.16, 0.24), 0.9, 0.0],
+	"blanket": [Color(0.35, 0.12, 0.08), 0.95, 0.0],
+	"blanket_grey": [Color(0.28, 0.28, 0.27), 0.95, 0.0],
+	"pillow": [Color(0.78, 0.76, 0.7), 0.95, 0.0],
+	"towel": [Color(0.7, 0.66, 0.55), 0.95, 0.0],
+	"sack": [Color(0.5, 0.42, 0.3), 0.95, 0.0],
+	"cork": [Color(0.55, 0.38, 0.22), 0.9, 0.0],
+	"blackboard": [Color(0.06, 0.1, 0.08), 0.85, 0.0],
+	"firewood": [Color(0.45, 0.33, 0.22), 0.9, 0.0],
+	"oilcloth": [Color(0.55, 0.62, 0.58), 0.35, 0.0],
+	"dark_paint": [Color(0.18, 0.15, 0.12), 0.5, 0.0],
+	"door_paint": [Color(0.62, 0.6, 0.52), 0.5, 0.0],
+	"enamel": [Color(0.85, 0.85, 0.82), 0.2, 0.0],
+	"mirror": [Color(0.9, 0.92, 0.95), 0.03, 1.0],
+	"ice": [Color(0.75, 0.85, 0.95), 0.08, 0.0],
+	"night_glass": [Color(0.03, 0.05, 0.08), 0.05, 0.3],
 }
 
 var root: Node3D
@@ -71,56 +104,29 @@ func mat(key: String) -> Material:
 		orm.uv1_triplanar_sharpness = 4.0
 		orm.uv1_scale = Vector3.ONE / float(s[2])
 		orm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if key == "snow":
+			# Match the terrain's bright procedural snow: keep only the scan's
+			# relief, not its grey albedo and occlusion.
+			orm.albedo_texture = null
+			orm.orm_texture = null
+			orm.albedo_color = SNOW_COLOR
+			orm.roughness = 0.75
+			orm.normal_scale = 0.6
+			orm.subsurf_scatter_enabled = true
+			orm.subsurf_scatter_strength = 0.3
 		m = orm
 	else:
 		var flat := StandardMaterial3D.new()
-		match key:
-			"steel":
-				flat.albedo_color = Color(0.42, 0.43, 0.44)
-				flat.metallic = 0.85
-				flat.roughness = 0.45
-			"dark_steel":
-				flat.albedo_color = Color(0.1, 0.1, 0.1)
-				flat.metallic = 0.7
-				flat.roughness = 0.6
-			"white_trim":
-				flat.albedo_color = Color(0.82, 0.82, 0.78)
-				flat.roughness = 0.55
-			"yellow":
-				flat.albedo_color = Color(0.85, 0.62, 0.05)
-				flat.roughness = 0.5
-			"black":
-				flat.albedo_color = Color(0.03, 0.03, 0.03)
-				flat.roughness = 0.6
-			"red":
-				flat.albedo_color = Color(0.6, 0.06, 0.04)
-				flat.roughness = 0.45
-			"rubber":
-				flat.albedo_color = Color(0.03, 0.03, 0.03)
-				flat.roughness = 0.9
-			"cable":
-				flat.albedo_color = Color(0.02, 0.02, 0.02)
-				flat.roughness = 0.7
-			"glass":
-				flat.albedo_color = Color(0.55, 0.62, 0.68, 0.35)
-				flat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				flat.roughness = 0.08
-				flat.metallic = 0.2
-			"frost_glass":
-				flat.albedo_color = Color(0.75, 0.82, 0.9, 0.8)
-				flat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				flat.roughness = 0.5
-			"paper":
-				flat.albedo_color = Color(0.83, 0.8, 0.7)
-				flat.roughness = 0.9
-			"fabric":
-				flat.albedo_color = Color(0.22, 0.24, 0.2)
-				flat.roughness = 0.95
-			"blanket":
-				flat.albedo_color = Color(0.35, 0.12, 0.08)
-				flat.roughness = 0.95
-			_:
-				flat.albedo_color = Color(0.5, 0.5, 0.5)
+		var f: Array = FLAT.get(key, [Color(0.5, 0.5, 0.5), 0.6, 0.0])
+		flat.albedo_color = f[0]
+		flat.roughness = f[1]
+		flat.metallic = f[2]
+		if key == "ice":
+			flat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			flat.albedo_color.a = 0.7
+		if key == "frost_glass":
+			flat.albedo_color = Color(0.75, 0.82, 0.9, 0.8)
+			flat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m = flat
 	_materials[key] = m
 	return m
@@ -227,7 +233,9 @@ func cable(a: Vector3, b: Vector3, sag: float, radius: float = 0.012) -> void:
 
 ## A scanned prop (Poly Haven glTF) at `at`, turned by yaw degrees.
 ## collide adds a box around its meshes.
-func prop(id: String, at: Vector3, yaw_deg: float = 0.0, collide: bool = false, scale_f: float = 1.0) -> Node3D:
+## By default the prop stands on `at` (its bounds' bottom centre); raw keeps
+## the model's own origin (lamps hung by their top, wall-mounted things).
+func prop(id: String, at: Vector3, yaw_deg: float = 0.0, collide: bool = false, scale_f: float = 1.0, raw: bool = false) -> Node3D:
 	if not _scenes.has(id):
 		_scenes[id] = load(MODELS % [id, id])
 	var scene: PackedScene = _scenes[id]
@@ -235,14 +243,17 @@ func prop(id: String, at: Vector3, yaw_deg: float = 0.0, collide: bool = false, 
 	node.position = at
 	node.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	node.scale = Vector3.ONE * scale_f
+	var aabb: AABB = _local_aabb(node)
+	if not raw:
+		var foot := Vector3(aabb.get_center().x, aabb.position.y, aabb.get_center().z)
+		node.position = at - node.basis * (foot * scale_f)
 	root.add_child(node)
 	if collide:
-		var aabb: AABB = _local_aabb(node)
 		var shape := BoxShape3D.new()
 		shape.size = aabb.size * scale_f
 		var cs := CollisionShape3D.new()
 		cs.shape = shape
-		cs.transform = Transform3D(node.basis, at + node.basis * (aabb.get_center() * scale_f))
+		cs.transform = Transform3D(node.basis, node.position + node.basis * (aabb.get_center() * scale_f))
 		body.add_child(cs)
 	return node
 

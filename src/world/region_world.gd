@@ -95,6 +95,15 @@ static func build_environment(parent: Node3D) -> void:
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.0
 	env.volumetric_fog_length = 96.0
+	# Contact shadows and bounced light: corners, props on floors and rooms
+	# lit by lamps read as solid instead of floating.
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 2.0
+	env.ssao_light_affect = 0.15
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.adjustment_enabled = true

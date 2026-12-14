@@ -320,7 +320,7 @@ func _interact() -> void:
 	var cargo: CargoManager = crawler.cargo
 	if cargo != null and _hands_full():
 		# Hands full: only the filler and the hatch work, anything else puts the load down.
-		if hit is FuelFiller or hit is Hatch:
+		if hit is FuelFiller or hit is Hatch or hit is Workbench:
 			(hit as Interactable).interact(self)
 		else:
 			cargo.request_drop.rpc_id(1)
@@ -470,8 +470,8 @@ func _cargo_hint() -> PackedStringArray:
 			line += "\nВажке: потрібна ще одна людина"
 		lines.append(line)
 		var hit: Object = _look_hit()
-		if hit is FuelFiller:
-			lines.append((hit as FuelFiller).interact_hint(self))
+		if hit is FuelFiller or hit is Workbench:
+			lines.append((hit as Interactable).interact_hint(self))
 	elif crawler.cargo.teammate_carried_by(me) != null:
 		lines.append("Несете товариша: до запаленої пічки   E: покласти")
 	else:

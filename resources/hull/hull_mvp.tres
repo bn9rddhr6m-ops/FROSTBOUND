@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="HullConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/hull_config.gd" id="1_hull"]
+
+[resource]
+script = ExtResource("1_hull")
+impact_threshold = 1.2
+damage_per_mps = 6.0
+impact_cooldown = 0.6
+leak_at_zero = 0.05
+drive_damage_below = 50.0
+drive_factor_at_zero = 0.35
+repair_per_scrap = 40.0

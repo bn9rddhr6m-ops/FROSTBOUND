@@ -174,4 +174,14 @@ check flare-holds-off "$LOG/flare.log" "\[threat\] peer=1 .*crew_drained=0\.0 fl
 timeout 60 "$GODOT" --headless --path . -- --test-range --host --quick-start --weather-at=700 --quit-after=4 > "$LOG/weather.log" 2>&1
 check blizzard-late "$LOG/weather.log" "\[weather\] peer=1 stage=blizzard visibility=[2-5][0-9] "
 
+# Hull: ramming an ice block dents it; a client patches it with scrap at the workbench.
+timeout 90 "$GODOT" --headless --path . -- --test-range --host --quick-start --bot-ram --quit-after=40 > "$LOG/ram-host.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 90 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-repair --quit-after=34 > "$LOG/ram-client.log" 2>&1
+wait "$host_pid"
+check ram-damage "$LOG/ram-host.log" "^\[hull\] impact at [0-9.]+ m/s lost: -[3-5][0-9]%"
+check scrap-repair "$LOG/ram-host.log" "\[hull\] peer=1 integrity=[7-9][0-9] impacts=1 repairs=1"
+check no-false-impacts "$LOG/brake.log" "\[hull\] peer=1 integrity=100 impacts=0"
+
 exit "$fail"

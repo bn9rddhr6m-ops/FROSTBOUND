@@ -11,11 +11,17 @@ extends Node3D
 const SYNC_INTERVAL: float = 0.1
 const SEARCHLIGHT_ENERGY_PER_DIVISION: float = 8.0
 const SEARCHLIGHT_RANGE_PER_DIVISION: float = 55.0
+## The cargo that patches the hull at the workbench.
+const REPAIR_CARGO: StringName = &"scrap_crate"
+## How close to the workbench the crate must be, m.
+const WORKBENCH_REACH: float = 2.0
+const DEFAULT_HULL: HullConfig = preload("res://resources/hull/hull_mvp.tres")
 
 var crawler: Crawler
 var fuel_config: FuelConfig
 var generator_config: GeneratorConfig
 var heat_config: HeatConfig
+var hull_config: HullConfig
 ## Outside temperature, °C: the heat config's default, then the weather's.
 var ambient: float
 
@@ -27,15 +33,21 @@ var fuse_time_left: float = 0.0
 var engine_on: bool = true
 var stove_lit: bool = false
 var fuse_trips: int = 0
+var hull_integrity: float = HullDamage.MAX
+var hull_impacts: int = 0
 
 ## Host only.
 var tank: FuelTank
 var generator: Generator
 var cabin: CabinHeat
+var hull_damage: HullDamage
+var stat_repairs: int = 0
+var _prev_velocity: Vector3 = Vector3.ZERO
 var stat_fuel_out_at: float = -1.0
 var _time: float = 0.0
 
 var _fuel_gauge: DialGauge
+var _hull_gauge: DialGauge
 var _thermometer: DialGauge
 var _line_lamps: Array[PanelLamp] = []
 var _fuse_lamp: PanelLamp
@@ -48,11 +60,13 @@ var _last_levels: PackedInt32Array = PackedInt32Array()
 var _last_fuse: bool = false
 
 
-func setup(p_crawler: Crawler, p_fuel: FuelConfig, p_generator: GeneratorConfig, p_heat: HeatConfig) -> void:
+func setup(p_crawler: Crawler, p_fuel: FuelConfig, p_generator: GeneratorConfig, p_heat: HeatConfig,
+		p_hull: HullConfig = DEFAULT_HULL) -> void:
 	crawler = p_crawler
 	fuel_config = p_fuel
 	generator_config = p_generator
 	heat_config = p_heat
+	hull_config = p_hull
 	ambient = heat_config.default_ambient
 	crawler.systems = self
 	_searchlight = crawler.get_node_or_null("Visuals/Searchlight") as SpotLight3D
@@ -71,6 +85,8 @@ func reset() -> void:
 	tank = FuelTank.new(fuel_config)
 	generator = Generator.new(generator_config)
 	cabin = CabinHeat.new(heat_config)
+	hull_damage = HullDamage.new(hull_config)
+	_prev_velocity = Vector3.ZERO
 	engine_on = true
 	stove_lit = false
 	stat_fuel_out_at = -1.0
@@ -129,6 +145,35 @@ func request_toggle_engine() -> void:
 	_publish()
 
 
+## Patch the hull with the scrap crate in your hands, at the workbench.
+@rpc("any_peer", "call_local", "reliable")
+func request_repair() -> void:
+	if not _accept_request() or crawler.cargo == null:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	var player := crawler.interior_space.get_node_or_null(str(sender)) as Player
+	var item: CargoItem = crawler.cargo.item_held_by(sender)
+	if player == null or item == null or item.data.id != REPAIR_CARGO or hull_damage.integrity >= HullDamage.MAX:
+		return
+	var bench: Vector3 = crawler.local_to_interior(CrawlerLayout.workbench_box().get_center())
+	if player.global_position.distance_to(bench) > WORKBENCH_REACH + 0.8:
+		return
+	crawler.cargo.consume(item)
+	var mended: float = hull_damage.repair()
+	stat_repairs += 1
+	print("[hull] repaired +%d%% -> %d%%" % [roundi(mended), roundi(hull_damage.integrity)])
+	_publish()
+	_notice.rpc("Корпус залатано: %d%%" % roundi(hull_damage.integrity))
+
+
+## A short line on every crew member's screen.
+@rpc("authority", "call_local", "reliable")
+func _notice(text: String) -> void:
+	var me := crawler.interior_space.get_node_or_null(str(multiplayer.get_unique_id())) as Player
+	if me != null:
+		me.show_notice(text, 3.0)
+
+
 ## Only the host acts, and only for crew who are inside.
 func _accept_request() -> bool:
 	if not multiplayer.is_server():
@@ -162,11 +207,12 @@ func _simulate(delta: float) -> void:
 	var chill: float = weather.wind_chill_factor() if weather != null else 1.0
 	var heating: int = generator.output(DataTypes.PowerLine.CABIN_HEATING)
 	var hull_drain: float = threats.hull_drain() if threats != null else 0.0
-	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit) - hull_drain)
+	_check_impact(delta)
+	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit) - hull_drain - hull_damage.leak())
 
 	crawler.engine_running = engine_on
 	var traction: int = generator.output(DataTypes.PowerLine.TRACTION_BOOST)
-	crawler.drive_multiplier = 1.0 + generator_config.traction_bonus_per_division * float(traction)
+	crawler.drive_multiplier = (1.0 + generator_config.traction_bonus_per_division * float(traction)) * hull_damage.drive_factor()
 
 	var stove_point: Vector3 = crawler.local_to_interior(CrawlerLayout.stove_box(crawler.config.hull_size).get_center())
 	for child: Node in crawler.interior_space.get_children():
@@ -181,12 +227,26 @@ func _simulate(delta: float) -> void:
 	_publish()
 
 
+## Host: a sudden loss of speed is a hit (ice block, rock, wall).
+func _check_impact(delta: float) -> void:
+	var velocity: Vector3 = crawler.current_velocity()
+	velocity.y = 0.0
+	var lost: float = maxf(_prev_velocity.length() - velocity.length(), 0.0)
+	_prev_velocity = velocity
+	var damage: float = hull_damage.step(delta, lost)
+	if damage > 0.0:
+		print("[hull] impact at %.1f m/s lost: -%d%% -> %d%%" % [lost, roundi(damage), roundi(hull_damage.integrity)])
+		_notice.rpc("Удар! Корпус %d%%" % roundi(hull_damage.integrity))
+
+
 func _publish() -> void:
 	fuel = tank.fuel
 	cabin_temperature = cabin.temperature
 	levels = generator.levels.duplicate()
 	fuse_time_left = generator.fuse_time_left
 	fuse_trips = generator.trips
+	hull_integrity = hull_damage.integrity
+	hull_impacts = hull_damage.impacts
 
 
 func _on_hatch_used() -> void:
@@ -201,6 +261,7 @@ func _process(_delta: float) -> void:
 		return
 	_fuel_gauge.set_value(fuel, "Пальне %d л" % roundi(fuel))
 	_thermometer.set_value(cabin_temperature, "Салон %+d °C" % roundi(cabin_temperature))
+	_hull_gauge.set_value(hull_integrity, "Корпус %d%%" % roundi(hull_integrity))
 	var powered: bool = engine_on and fuse_time_left <= 0.0
 	for i: int in _line_lamps.size():
 		_line_lamps[i].set_on(powered and i < levels.size() and levels[i] > 0)
@@ -227,6 +288,10 @@ func _build_interactables() -> void:
 	var ignition := Ignition.new()
 	ignition.name = "Ignition"
 	_add_interactable(ignition, CrawlerLayout.ignition_box(hull))
+	var bench := Workbench.new()
+	bench.name = "Workbench"
+	# A hair bigger than the furniture block, so a look at the bench hits the interactable.
+	_add_interactable(bench, CrawlerLayout.workbench_box().grow(0.03))
 	for i: int in generator_config.lines.size():
 		var breaker := BreakerSwitch.new()
 		breaker.name = "Breaker%d" % i
@@ -247,8 +312,8 @@ func _add_interactable(item: Interactable, box: AABB) -> void:
 	item.add_child(collision)
 	crawler.interior_space.add_child(item)
 
-	if item is Stove and crawler.has_furnished_interior():
-		return  # the Stove prop is drawn by CrawlerInterior
+	if (item is Stove or item is Workbench) and crawler.has_furnished_interior():
+		return  # the prop is drawn by CrawlerInterior
 	var mesh := BoxMesh.new()
 	mesh.size = box.size
 	var material := StandardMaterial3D.new()
@@ -276,6 +341,12 @@ func _build_cab_instruments() -> void:
 	_thermometer.position = CrawlerLayout.thermometer_point(hull)
 	add_child(_thermometer)
 	_thermometer.build("Салон", -40.0, 40.0, Color(0.8, 0.86, 0.9))
+
+	_hull_gauge = DialGauge.new()
+	_hull_gauge.name = "HullGauge"
+	_hull_gauge.position = CrawlerLayout.hull_gauge_point(hull)
+	add_child(_hull_gauge)
+	_hull_gauge.build("Корпус", 0.0, HullDamage.MAX, Color(0.85, 0.8, 0.75))
 
 	for i: int in generator_config.lines.size():
 		var lamp := PanelLamp.new()
@@ -338,7 +409,7 @@ func _update_sounds() -> void:
 
 func _build_synchronizer() -> void:
 	var replication := SceneReplicationConfig.new()
-	for property: String in [".:fuel", ".:cabin_temperature", ".:levels", ".:fuse_time_left", ".:engine_on", ".:stove_lit", ".:fuse_trips"]:
+	for property: String in [".:fuel", ".:cabin_temperature", ".:levels", ".:fuse_time_left", ".:engine_on", ".:stove_lit", ".:fuse_trips", ".:hull_integrity", ".:hull_impacts"]:
 		var path := NodePath(property)
 		replication.add_property(path)
 		replication.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)

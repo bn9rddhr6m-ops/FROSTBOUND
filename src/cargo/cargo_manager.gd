@@ -93,6 +93,14 @@ func spawn_secured(cargo_id: StringName, slot_index: int) -> CargoItem:
 
 
 ## Host: remove everything (new match).
+## Host: the item is used up (scrap at the workbench). Whoever held it lets go.
+func consume(item: CargoItem) -> void:
+	if not multiplayer.is_server() or item == null:
+		return
+	item.holders = PackedInt32Array()
+	item.queue_free()
+
+
 func clear_all() -> void:
 	if not multiplayer.is_server():
 		return

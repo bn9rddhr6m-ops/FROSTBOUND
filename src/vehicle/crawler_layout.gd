@@ -306,3 +306,8 @@ static func cabin_light_points() -> PackedVector3Array:
 		_m(0.0, LIV_Y_REAR + 2.0, LIV_CEIL - 0.3),
 		_m(0.0, (CAB_Y_FRONT + CAB_Y_REAR) * 0.5, CAB_CEIL - 0.25),
 	])
+
+
+## Hull integrity dial on the dashboard, left of the thermometer (crawler-local).
+static func hull_gauge_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
+	return _m(-1.6, CAB_Y_FRONT - 0.3, FLOOR_Z + 0.9 + 0.12)

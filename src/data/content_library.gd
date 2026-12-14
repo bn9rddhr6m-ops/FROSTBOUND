@@ -10,11 +10,15 @@ const MODULES_DIR: String = "res://resources/modules"
 const CARGO_DIR: String = "res://resources/cargo"
 const SECTORS_DIR: String = "res://resources/sectors"
 const WEATHER_DIR: String = "res://resources/weather"
+const POIS_DIR: String = "res://resources/pois"
+const REGIONS_DIR: String = "res://resources/regions"
 
 static var _modules: Dictionary[StringName, ModuleData] = {}
 static var _cargo: Dictionary[StringName, CargoData] = {}
 static var _sectors: Dictionary[StringName, SectorData] = {}
 static var _weather: Dictionary[StringName, WeatherData] = {}
+static var _pois: Dictionary[StringName, PoiData] = {}
+static var _regions: Dictionary[StringName, RegionData] = {}
 static var _loaded: bool = false
 
 
@@ -25,6 +29,8 @@ static func load_all() -> PackedStringArray:
 	_cargo.clear()
 	_sectors.clear()
 	_weather.clear()
+	_pois.clear()
+	_regions.clear()
 	for item: ContentData in _load_dir(MODULES_DIR, errors):
 		_add(_modules, item as ModuleData, item, errors)
 	for item: ContentData in _load_dir(CARGO_DIR, errors):
@@ -33,6 +39,10 @@ static func load_all() -> PackedStringArray:
 		_add(_sectors, item as SectorData, item, errors)
 	for item: ContentData in _load_dir(WEATHER_DIR, errors):
 		_add(_weather, item as WeatherData, item, errors)
+	for item: ContentData in _load_dir(POIS_DIR, errors):
+		_add(_pois, item as PoiData, item, errors)
+	for item: ContentData in _load_dir(REGIONS_DIR, errors):
+		_add(_regions, item as RegionData, item, errors)
 	_loaded = true
 	return errors
 
@@ -55,6 +65,30 @@ static func sector(id: StringName) -> SectorData:
 static func weather(id: StringName) -> WeatherData:
 	_ensure_loaded()
 	return _weather.get(id)
+
+
+static func poi(id: StringName) -> PoiData:
+	_ensure_loaded()
+	return _pois.get(id)
+
+
+static func region_map(id: StringName) -> RegionData:
+	_ensure_loaded()
+	return _regions.get(id)
+
+
+static func all_pois() -> Array[PoiData]:
+	_ensure_loaded()
+	var result: Array[PoiData] = []
+	result.assign(_pois.values())
+	return result
+
+
+static func all_regions() -> Array[RegionData]:
+	_ensure_loaded()
+	var result: Array[RegionData] = []
+	result.assign(_regions.values())
+	return result
 
 
 static func all_modules() -> Array[ModuleData]:

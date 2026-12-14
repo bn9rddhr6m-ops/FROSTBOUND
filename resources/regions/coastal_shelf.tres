@@ -1,0 +1,120 @@
+[gd_resource type="Resource" script_class="RegionData" format=3]
+
+[ext_resource type="Script" path="res://src/data/map/region_road.gd" id="1_bf620"]
+[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_ice_road.tres" id="2_tcpqo"]
+[ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_fishing_village.tres" id="3_pxw85"]
+[ext_resource type="Script" path="res://src/data/map/region_data.gd" id="4_vj6gs"]
+[ext_resource type="Script" path="res://src/data/map/region_slot.gd" id="5_efg5c"]
+
+[sub_resource type="Resource" id="Resource_nn5fb"]
+script = ExtResource("1_bf620")
+from = &"entry"
+to = &"station"
+sector = ExtResource("2_tcpqo")
+length_m = 700.0
+
+[sub_resource type="Resource" id="Resource_teet0"]
+script = ExtResource("1_bf620")
+from = &"station"
+to = &"outpost"
+sector = ExtResource("2_tcpqo")
+length_m = 800.0
+
+[sub_resource type="Resource" id="Resource_ox35o"]
+script = ExtResource("1_bf620")
+from = &"outpost"
+to = &"exit"
+sector = ExtResource("2_tcpqo")
+length_m = 1200.0
+
+[sub_resource type="Resource" id="Resource_3eolw"]
+script = ExtResource("1_bf620")
+from = &"entry"
+to = &"industry"
+kind = 1
+sector = ExtResource("3_pxw85")
+length_m = 900.0
+
+[sub_resource type="Resource" id="Resource_kjtj5"]
+script = ExtResource("1_bf620")
+from = &"industry"
+to = &"signal"
+kind = 1
+sector = ExtResource("3_pxw85")
+length_m = 900.0
+
+[sub_resource type="Resource" id="Resource_g16lu"]
+script = ExtResource("1_bf620")
+from = &"signal"
+to = &"exit"
+kind = 1
+sector = ExtResource("2_tcpqo")
+length_m = 1300.0
+
+[sub_resource type="Resource" id="Resource_6wjj1"]
+script = ExtResource("1_bf620")
+from = &"entry"
+to = &"hazard"
+kind = 2
+sector = ExtResource("2_tcpqo")
+
+[sub_resource type="Resource" id="Resource_82yub"]
+script = ExtResource("1_bf620")
+from = &"hazard"
+to = &"outpost"
+kind = 2
+sector = ExtResource("2_tcpqo")
+length_m = 500.0
+
+[sub_resource type="Resource" id="Resource_5itht"]
+script = ExtResource("1_bf620")
+from = &"hazard"
+to = &"traces"
+kind = 2
+sector = ExtResource("2_tcpqo")
+length_m = 800.0
+
+[sub_resource type="Resource" id="Resource_iyyac"]
+script = ExtResource("1_bf620")
+from = &"traces"
+to = &"exit"
+kind = 2
+sector = ExtResource("2_tcpqo")
+length_m = 700.0
+
+[sub_resource type="Resource" id="Resource_l5ufg"]
+script = ExtResource("5_efg5c")
+id = &"station"
+position = Vector3(0, 0, -700)
+
+[sub_resource type="Resource" id="Resource_3d0d0"]
+script = ExtResource("5_efg5c")
+id = &"industry"
+family = 1
+position = Vector3(-600, 0, -600)
+
+[sub_resource type="Resource" id="Resource_kc31h"]
+script = ExtResource("5_efg5c")
+id = &"hazard"
+family = 4
+position = Vector3(500, 0, -550)
+
+[sub_resource type="Resource" id="Resource_ys3vw"]
+script = ExtResource("5_efg5c")
+id = &"signal"
+family = 2
+position = Vector3(-700, 0, -1500)
+
+[sub_resource type="Resource" id="Resource_r4jpb"]
+script = ExtResource("5_efg5c")
+id = &"traces"
+family = 3
+position = Vector3(600, 0, -1400)
+
+[resource]
+script = ExtResource("4_vj6gs")
+slots = Array[ExtResource("5_efg5c")]([SubResource("Resource_l5ufg"), SubResource("Resource_3d0d0"), SubResource("Resource_kc31h"), SubResource("Resource_ys3vw"), SubResource("Resource_r4jpb")])
+roads = Array[ExtResource("1_bf620")]([SubResource("Resource_nn5fb"), SubResource("Resource_teet0"), SubResource("Resource_ox35o"), SubResource("Resource_3eolw"), SubResource("Resource_kjtj5"), SubResource("Resource_g16lu"), SubResource("Resource_6wjj1"), SubResource("Resource_82yub"), SubResource("Resource_5itht"), SubResource("Resource_iyyac")])
+id = &"coastal_shelf"
+display_name = "Прибережний Шельф"
+description = "Рибальські селища, порт і зимник уздовж берега. Рівно, відкрито, вітер."

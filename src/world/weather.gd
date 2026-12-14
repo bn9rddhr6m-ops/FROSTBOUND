@@ -144,10 +144,14 @@ func _build_snow() -> void:
 
 	# Flakes vanish when they reach the crawler, so it never snows in the cabin.
 	if crawler != null:
-		var shield := GPUParticlesCollisionBox3D.new()
-		shield.name = "SnowShield"
-		shield.size = crawler.config.hull_size + Vector3(0.2, 0.2, 0.2)
-		crawler.add_child(shield)
+		# One shield per section of the two-section model.
+		var boxes: Array[AABB] = CrawlerLayout.exterior_boxes()
+		for i: int in boxes.size():
+			var shield := GPUParticlesCollisionBox3D.new()
+			shield.name = "SnowShield" if i == 0 else "SnowShield%d" % (i + 1)
+			shield.size = boxes[i].size + Vector3(0.2, 0.2, 0.2)
+			shield.position = boxes[i].get_center()
+			crawler.add_child(shield)
 
 
 func _build_wind_sound() -> void:

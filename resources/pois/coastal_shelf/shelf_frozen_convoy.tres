@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="PoiData" format=3]
+
+[ext_resource type="Script" path="res://src/data/sectors/loot_entry.gd" id="1_vn272"]
+[ext_resource type="Resource" path="res://resources/cargo/fuel_can_20l.tres" id="2_vy7sy"]
+[ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="3_57k56"]
+[ext_resource type="Resource" path="res://resources/cargo/logbook.tres" id="4_48a60"]
+[ext_resource type="Resource" path="res://resources/cargo/medical_serum.tres" id="5_e6ev3"]
+[ext_resource type="Resource" path="res://resources/cargo/seismograph_crate.tres" id="6_h2r3x"]
+[ext_resource type="Resource" path="res://resources/cargo/flare_box.tres" id="7_pj6m5"]
+[ext_resource type="Script" path="res://src/data/map/poi_data.gd" id="8_l2ar3"]
+
+[sub_resource type="Resource" id="Resource_fle0a"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("2_vy7sy")
+weight = 2.0
+
+[sub_resource type="Resource" id="Resource_ipnnv"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("3_57k56")
+
+[sub_resource type="Resource" id="Resource_krtmw"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("4_48a60")
+
+[sub_resource type="Resource" id="Resource_8cv7m"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("5_e6ev3")
+
+[sub_resource type="Resource" id="Resource_s8yaf"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("6_h2r3x")
+
+[sub_resource type="Resource" id="Resource_kssmj"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("7_pj6m5")
+
+[sub_resource type="Resource" id="Resource_tf4il"]
+script = ExtResource("1_vn272")
+cargo = ExtResource("2_vy7sy")
+weight = 2.0
+
+[resource]
+script = ExtResource("8_l2ar3")
+family = 3
+state_weights = PackedFloat32Array(1, 2, 1, 2)
+loot_near = Array[ExtResource("1_vn272")]([SubResource("Resource_tf4il")])
+loot_edge = Array[ExtResource("1_vn272")]([SubResource("Resource_fle0a"), SubResource("Resource_ipnnv"), SubResource("Resource_krtmw")])
+loot_inside = Array[ExtResource("1_vn272")]([SubResource("Resource_8cv7m"), SubResource("Resource_s8yaf"), SubResource("Resource_kssmj")])
+id = &"shelf_frozen_convoy"
+display_name = "Вмерзлий конвой"
+description = "Колона вантажівок, що не доїхала до порту."

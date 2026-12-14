@@ -21,3 +21,4 @@ rolling_resistance = 300.0
 brake_grip = 2500.0
 friction_coefficient = 0.9
 turn_assist_torque = 260000.0
+hatch_entry_max_speed_kmh = 5.0

@@ -36,3 +36,7 @@ extends Resource
 @export var friction_coefficient: float = 0.9
 ## Extra yaw torque when steering, N*m. Real tracks skid-steer; this keeps it responsive.
 @export var turn_assist_torque: float = 260000.0
+
+@export_group("Crew")
+## The rear hatch only lets people climb in at or below this speed, km/h.
+@export var hatch_entry_max_speed_kmh: float = 5.0

@@ -14,6 +14,8 @@ const EVAC_POSITION: Vector3 = Vector3(0.0, 0.0, -160.0)
 const FUEL_CACHE: Array[Vector3] = [Vector3(2.5, 0.0, 14.0), Vector3(3.3, 0.0, 14.0), Vector3(2.9, 0.0, 15.0)]
 ## Obstacles keep this far from the straight start-to-beacon lane, m.
 const LANE_HALF_WIDTH: float = 12.0
+## Tests (--bot-ram): a block of ice across the lane, 40 m ahead of the start.
+static var ram_wall: bool = false
 
 
 static func build(parent: Node3D) -> void:
@@ -21,6 +23,10 @@ static func build(parent: Node3D) -> void:
 	_build_ground(parent)
 	_build_obstacles(parent)
 	_build_evac_beacon(parent)
+	if ram_wall:
+		var wall := _box(parent, Vector3(16.0, 3.0, 2.0), _material(Color(0.55, 0.7, 0.8), 0.25))
+		wall.name = "RamWall"
+		wall.position = Vector3(0.0, 1.5, -40.0)
 
 
 ## Polar-night sky, ambient, fog and moonlight. Shared with the region maps.

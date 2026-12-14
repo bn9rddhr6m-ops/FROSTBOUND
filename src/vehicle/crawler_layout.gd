@@ -52,8 +52,7 @@ static func pieces(hull: Vector3) -> Array[Piece]:
 	# Dashboard under the windshield.
 	var fl: float = floor_top(hull)
 	result.append(Piece.new(AABB(Vector3(-hx + t, fl, -hz + t), Vector3(hull.x - 2.0 * t, 0.9, 0.6))))
-	# Stove block, rear right corner (heat source later).
-	result.append(Piece.new(AABB(Vector3(hx - t - 1.0, fl, hz - t - 1.0), Vector3(1.0, 1.1, 1.0))))
+	# The stove (rear right corner) is an interactable: see stove_box().
 	return result
 
 
@@ -78,3 +77,43 @@ static func hatch_inside_point(hull: Vector3) -> Vector3:
 static func hatch_outside_point(hull: Vector3) -> Vector3:
 	return Vector3(0.0, floor_top(hull), hull.z * 0.5 + 1.2)
 
+
+
+## The stove block, rear right corner (crawler-local).
+static func stove_box(hull: Vector3) -> AABB:
+	var hx: float = hull.x * 0.5
+	var hz: float = hull.z * 0.5
+	return AABB(Vector3(hx - WALL - 1.0, floor_top(hull), hz - WALL - 1.0), Vector3(1.0, 1.1, 1.0))
+
+
+## Breaker switch `index` on the left wall, near the rear (crawler-local).
+static func breaker_switch_box(hull: Vector3, index: int) -> AABB:
+	var hx: float = hull.x * 0.5
+	var z: float = 1.4 + 0.45 * float(index)
+	return AABB(Vector3(-hx + WALL, floor_top(hull) + 1.2, z), Vector3(0.12, 0.3, 0.25))
+
+
+## Lamp above breaker switch `index` (crawler-local centre).
+static func breaker_lamp_point(hull: Vector3, index: int) -> Vector3:
+	var box: AABB = breaker_switch_box(hull, index)
+	return box.get_center() + Vector3(0.0, 0.35, 0.0)
+
+
+## Red fuse lamp, after the switches (crawler-local centre).
+static func fuse_lamp_point(hull: Vector3, line_count: int) -> Vector3:
+	return breaker_switch_box(hull, line_count).get_center() + Vector3(0.0, 0.35, 0.0)
+
+
+## Ignition key box on the dashboard, right of the driver (crawler-local).
+static func ignition_box(hull: Vector3) -> AABB:
+	var fl: float = floor_top(hull)
+	return AABB(Vector3(0.55, fl + 0.9, -hull.z * 0.5 + WALL + 0.2), Vector3(0.25, 0.15, 0.25))
+
+
+## Dashboard dial centres (crawler-local), on the dashboard top.
+static func fuel_gauge_point(hull: Vector3) -> Vector3:
+	return Vector3(-0.9, floor_top(hull) + 0.9 + 0.12, -hull.z * 0.5 + WALL + 0.3)
+
+
+static func thermometer_point(hull: Vector3) -> Vector3:
+	return Vector3(-1.4, floor_top(hull) + 0.9 + 0.12, -hull.z * 0.5 + WALL + 0.3)

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GeneratorConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/generator_config.gd" id="1_gen"]
+
+[resource]
+script = ExtResource("1_gen")
+capacity = 3
+max_per_line = 2
+lines = Array[int]([2, 3, 1])
+start_levels = PackedInt32Array(1, 1, 1)
+fuse_seconds = 10.0
+traction_bonus_per_division = 0.15

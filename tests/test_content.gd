@@ -81,6 +81,19 @@ func _check_map() -> PackedStringArray:
 		var sample: RunState = RunPlanner.plan(region, 7, rules)
 		print("[map] %s" % sample.describe())
 
+	# Location scenes: a marker for every zone that has a loot table.
+	for poi: PoiData in ContentLibrary.all_pois():
+		if poi.scene == null:
+			continue
+		var scene_root: Node = poi.scene.instantiate()
+		var found: Dictionary[int, int] = {}
+		for spot: Node in scene_root.find_children("*", "LootSpot", true, false):
+			found[(spot as LootSpot).zone] = found.get((spot as LootSpot).zone, 0) + 1
+		for zone: int in DataTypes.LootZone.values():
+			if not poi.loot_for_zone(zone).is_empty() and found.get(zone, 0) == 0:
+				errors.append("location %s: has %s loot but no LootSpot in that zone" % [poi.id, DataTypes.LootZone.keys()[zone]])
+		scene_root.free()
+
 	# Loot: deterministic, and looted places hold less than occupied ones.
 	var zones: PackedInt32Array = []
 	for i: int in 30:

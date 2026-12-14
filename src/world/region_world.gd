@@ -1,8 +1,9 @@
 class_name RegionWorld
 extends RefCounted
 ## Builds the grey draft of a region map from its RegionData: terrain with
-## flattened roads and pads, a placeholder block on every slot, the outpost
-## and the exit beacon. Deterministic, so every peer builds the same world.
+## flattened roads and pads, the outpost and the exit beacon. Slots are
+## filled per run by LocationLayer. Deterministic, so every peer builds the
+## same world.
 ##
 ## This is a greybox to drive and test on. The real terrain is sculpted by
 ## hand later (see the map design doc); the data layout stays the same.
@@ -178,12 +179,9 @@ func _build_terrain(parent: Node3D) -> void:
 	body.add_child(instance)
 
 
-## Placeholder blocks with labels: where the location scenes will stand.
+## The fixed nodes. Slots are filled per run by LocationLayer.
 func _build_nodes(parent: Node3D) -> void:
 	var grey := _material(Color(0.32, 0.33, 0.35), 0.7)
-	for s: RegionSlot in region.slots:
-		_marker(parent, s.position, Vector3(14.0, 7.0, 10.0), grey,
-				"%s\n%s" % [s.id, DataTypes.PoiFamily.keys()[s.family]])
 	_marker(parent, region.outpost_position, Vector3(20.0, 9.0, 14.0), _material(Color(0.55, 0.42, 0.25), 0.6), "outpost")
 	var beacon := _marker(parent, region.exit_position, Vector3(0.4, 12.0, 0.4), grey, "exit")
 	var light := OmniLight3D.new()

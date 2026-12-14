@@ -157,8 +157,9 @@ func _start_world() -> void:
 	var spawn: Vector3 = CRAWLER_SPAWN
 	var evac: Vector3 = TestRange.EVAC_POSITION
 	var region: RegionData = ContentLibrary.region_map(REGION_ID)
+	var terrain: RegionWorld = null
 	if _play_region:
-		var terrain: RegionWorld = RegionWorld.new(region).build(_world)
+		terrain = RegionWorld.new(region).build(_world)
 		spawn = region.entry_position + Vector3(0.0, terrain.height_at(region.entry_position) + CRAWLER_SPAWN.y, 0.0)
 		evac = region.exit_position
 		print("[region] %s size=%.0f m spawn=%s exit=%s" % [region.id, region.size_m, spawn.snapped(Vector3.ONE * 0.1), evac])
@@ -194,6 +195,11 @@ func _start_world() -> void:
 	_run.name = "RunDirector"
 	_world.add_child(_run)
 	_run.setup(region, _session)
+	if terrain != null:
+		var locations := LocationLayer.new()
+		locations.name = "Locations"
+		_world.add_child(locations)
+		locations.setup(region, terrain, _run)
 	if _bot_restart:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT and multiplayer.is_server():

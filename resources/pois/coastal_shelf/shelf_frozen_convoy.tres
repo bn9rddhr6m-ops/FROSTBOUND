@@ -8,6 +8,7 @@
 [ext_resource type="Resource" path="res://resources/cargo/seismograph_crate.tres" id="6_h2r3x"]
 [ext_resource type="Resource" path="res://resources/cargo/flare_box.tres" id="7_pj6m5"]
 [ext_resource type="Script" path="res://src/data/map/poi_data.gd" id="8_l2ar3"]
+[ext_resource type="PackedScene" path="res://scenes/locations/coastal_shelf/shelf_frozen_convoy.tscn" id="8_vy7sy"]
 
 [sub_resource type="Resource" id="Resource_fle0a"]
 script = ExtResource("1_vn272")
@@ -42,6 +43,7 @@ weight = 2.0
 [resource]
 script = ExtResource("8_l2ar3")
 family = 3
+scene = ExtResource("8_vy7sy")
 state_weights = PackedFloat32Array(1, 2, 1, 2)
 loot_near = Array[ExtResource("1_vn272")]([SubResource("Resource_tf4il")])
 loot_edge = Array[ExtResource("1_vn272")]([SubResource("Resource_fle0a"), SubResource("Resource_ipnnv"), SubResource("Resource_krtmw")])

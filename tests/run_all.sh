@@ -65,6 +65,7 @@ check client-smoothing "$LOG/client2.log" "\[smooth\].*received=[1-9]"
 
 # Region greybox: the bot drives the main road on the generated terrain.
 timeout 90 "$GODOT" --headless --path . -- --host --region --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
+check region-locations "$LOG/region.log" "^\[loot\] peer=1 seed=[0-9]+ slots=5 spots=[1-9][0-9]* filled=[1-9]"
 check region-drive "$LOG/region.log" "\[report\].*crawler_pos=\(-?[0-9.]+, [0-9.]+, -(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4})\.[0-9]+\).*grounded=true"
 
 # Seeded map: the client rebuilds exactly the host's plan from the seed alone,
@@ -82,6 +83,20 @@ if [ -n "$host_plan" ] && [ "$host_plan" = "$client_plan" ]; then
 	echo "ok   seed-same-plan"
 else
 	echo "FAIL seed-same-plan: host='$host_plan' client='$client_plan'"; fail=1
+fi
+
+# Locations: a client lays out the same loot as the host from the seed.
+timeout 60 "$GODOT" --headless --path . -- --host --region --seed=5 --quit-after=14 > "$LOG/loot-host.log" 2>&1 &
+host_pid=$!
+sleep 3
+timeout 60 "$GODOT" --headless --path . -- --join=127.0.0.1 --region --quit-after=8 > "$LOG/loot-client.log" 2>&1
+wait "$host_pid"
+host_loot="$(grep -m1 '^\[loot\] peer=1 seed=5 ' "$LOG/loot-host.log" | sed 's/^\[loot\] peer=[0-9]* //')"
+client_loot="$(grep -m1 '^\[loot\] peer=[0-9]* seed=5 ' "$LOG/loot-client.log" | sed 's/^\[loot\] peer=[0-9]* //')"
+if [ -n "$host_loot" ] && [ "$host_loot" = "$client_loot" ]; then
+	echo "ok   loot-same-layout"
+else
+	echo "FAIL loot-same-layout: host='$host_loot' client='$client_loot'"; fail=1
 fi
 
 exit "$fail"

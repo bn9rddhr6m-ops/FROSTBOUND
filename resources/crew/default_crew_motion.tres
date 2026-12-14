@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="CrewMotionConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/crew_motion_config.gd" id="1_crew"]
+
+[resource]
+script = ExtResource("1_crew")

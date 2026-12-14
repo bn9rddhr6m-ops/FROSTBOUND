@@ -7,6 +7,10 @@ extends Node
 ##   --bot-drive            local player takes the wheel and drives in a circle
 ##   --quit-after=SECONDS   print a status report and quit (headless tests)
 ##   --trace                print crawler state once per second
+##   --bot-brake            bot drives straight, brakes hard by reversing, then circles
+##   --sim-jitter=MS        fake extra network jitter (0..MS ms) on received snapshots
+##   --sim-loss=PERCENT     fake packet loss on received snapshots
+##   --net-naive            old smoothing (chase the latest packet), for comparison
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
@@ -20,6 +24,14 @@ var _interior: Node3D
 var _crawler: Crawler
 var _spawner: MultiplayerSpawner
 var _bot_drive: bool = false
+var _bot_brake: bool = false
+## Client-side smoothness stats of the rendered crawler (see _measure_smoothness).
+var _render_history: PackedVector3Array = PackedVector3Array()
+var _smooth_sum_sq: float = 0.0
+var _smooth_max: float = 0.0
+var _smooth_samples: int = 0
+## Skip spawn and connection settling before measuring.
+var _measure_after: float = 3.0
 
 
 func _ready() -> void:
@@ -143,10 +155,18 @@ func _spawn_player(data: Variant) -> Node:
 	var slot: float = float(peer_id % 4) - 1.5
 	var floor_y: float = CrawlerLayout.floor_top(CRAWLER_CONFIG.hull_size)
 	player.setup(peer_id, _crawler, Vector3(slot * 0.9, floor_y + 0.05, 1.5))
-	if _bot_drive and peer_id == multiplayer.get_unique_id():
+	if (_bot_drive or _bot_brake) and peer_id == multiplayer.get_unique_id():
 		player.autopilot = Vector2(1.0, 0.35)
+		if _bot_brake:
+			player.autopilot = Vector2(1.0, 0.0)
+			_schedule(player, 7.0, Vector2(-1.0, 0.0))  # hard brake: full reverse
+			_schedule(player, 8.5, Vector2(1.0, 0.6))  # then a tight turn
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
 	return player
+
+
+func _schedule(player: Player, at: float, drive: Vector2) -> void:
+	get_tree().create_timer(at).timeout.connect(func() -> void: player.autopilot = drive)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
@@ -168,6 +188,14 @@ func _handle_cmdline() -> void:
 			action = func() -> void: _join(address)
 		elif arg == "--bot-drive":
 			_bot_drive = true
+		elif arg == "--bot-brake":
+			_bot_brake = true
+		elif arg.begins_with("--sim-jitter="):
+			SnapshotBuffer.sim_jitter = arg.get_slice("=", 1).to_float() / 1000.0
+		elif arg.begins_with("--sim-loss="):
+			SnapshotBuffer.sim_loss = arg.get_slice("=", 1).to_float() / 100.0
+		elif arg == "--net-naive":
+			Crawler.naive_smoothing = true
 		elif arg == "--trace":
 			var timer := Timer.new()
 			timer.wait_time = 1.0
@@ -180,6 +208,27 @@ func _handle_cmdline() -> void:
 		action.call()
 	if quit_after > 0.0:
 		get_tree().create_timer(quit_after).timeout.connect(_report_and_quit)
+
+
+## On clients: how much the rendered crawler's acceleration jumps tick to tick.
+## A heavy crawler's real motion is smooth, so large values mean visible jitter.
+func _physics_process(delta: float) -> void:
+	if _crawler == null or not Net.is_online():
+		return
+	_measure_after -= delta
+	if _measure_after > 0.0:
+		return
+	_render_history.append(_crawler.global_position)
+	if _render_history.size() > 4:
+		_render_history.remove_at(0)
+	if _render_history.size() < 4:
+		return
+	var p: PackedVector3Array = _render_history
+	# Third difference = jerk (m/s^3). Snapshot stepping shows up as big spikes.
+	var jerk: float = (p[3] - 3.0 * p[2] + 3.0 * p[1] - p[0]).length() / (delta * delta * delta)
+	_smooth_sum_sq += jerk * jerk
+	_smooth_max = maxf(_smooth_max, jerk)
+	_smooth_samples += 1
 
 
 func _trace() -> void:
@@ -198,6 +247,16 @@ func _report_and_quit() -> void:
 			if child is Player:
 				var p := child as Player
 				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), " (driver)" if p.is_driving() else ""])
+		var local: Player = _interior.get_node_or_null(str(multiplayer.get_unique_id())) as Player
+		if local != null:
+			print("[inertia] peer=%d max_stagger=%.2f m/s stagger_distance=%.2f m" % [
+				multiplayer.get_unique_id(), local.stat_max_stagger, local.stat_stagger_distance])
+		if _smooth_samples > 0:
+			var b: SnapshotBuffer = _crawler.net_buffer
+			print("[smooth] jerk_rms=%.1f jerk_max=%.1f m/s^3 received=%d late=%d extrapolated=%d starved=%d delay=%.0f ms clock_snaps=%d clock_err_max=%.0f ms" % [
+				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
+				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
+				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
 		print("[report] peer=%d crawler_pos=%s speed=%.1f km/h grounded=%s up=%s driver=%d players=[%s]" % [
 			multiplayer.get_unique_id(),
 			_crawler.global_position.snapped(Vector3.ONE * 0.01),

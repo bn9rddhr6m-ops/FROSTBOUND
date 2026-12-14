@@ -12,6 +12,7 @@ const KEY_ACTIONS: Dictionary = {
 	&"sprint": [KEY_SHIFT],
 	&"interact": [KEY_E],
 	&"horn": [KEY_H],
+	&"flare": [KEY_F],
 	# Host: start the match from the briefing, or a new match from the result screen.
 	&"session_advance": [KEY_ENTER, KEY_KP_ENTER],
 }

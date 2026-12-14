@@ -16,7 +16,7 @@ var crawler: Crawler
 var fuel_config: FuelConfig
 var generator_config: GeneratorConfig
 var heat_config: HeatConfig
-## Outside temperature, °C. Later set by the sector and weather.
+## Outside temperature, °C: the heat config's default, then the weather's.
 var ambient: float
 
 ## Replicated from the host.
@@ -150,8 +150,13 @@ func _simulate(delta: float) -> void:
 		engine_on = false
 		stove_lit = false
 
+	var weather: Weather = Weather.instance
+	var threats: ThreatDirector = ThreatDirector.instance
+	ambient = weather.current().outside_temperature if weather != null else heat_config.default_ambient
+	var chill: float = weather.wind_chill_factor() if weather != null else 1.0
 	var heating: int = generator.output(DataTypes.PowerLine.CABIN_HEATING)
-	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit))
+	var hull_drain: float = threats.hull_drain() if threats != null else 0.0
+	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit) - hull_drain)
 
 	crawler.engine_running = engine_on
 	var traction: int = generator.output(DataTypes.PowerLine.TRACTION_BOOST)
@@ -164,8 +169,9 @@ func _simulate(delta: float) -> void:
 			continue
 		var near_stove: bool = stove_lit and not player.outside \
 				and (player.global_position + Vector3.UP * 0.9).distance_to(stove_point) <= heat_config.stove_reach
+		var drain: float = threats.player_drain(player.get_multiplayer_authority()) if threats != null else 0.0
 		player.warmth = BodyHeat.step(player.warmth, delta,
-				BodyHeat.rate(heat_config, player.outside, cabin.temperature, near_stove))
+				BodyHeat.rate(heat_config, player.outside, cabin.temperature, near_stove, chill, drain))
 	_publish()
 
 

@@ -31,6 +31,8 @@ var result_reason: String = ""
 ## Length of the last finished match, s.
 var match_time: float = 0.0
 var matches_started: int = 0
+## Tests and look checks: the night starts this many seconds in (--weather-at).
+static var clock_offset: float = 0.0
 
 var _frozen_time: float = 0.0
 
@@ -44,6 +46,17 @@ func setup(p_config: SessionConfig, p_crawler: Crawler, p_players_root: Node, p_
 	_build_synchronizer()
 	if multiplayer.is_server():
 		_enter(Phase.BRIEFING)
+
+
+## Seconds into the current match on every peer: 0 in the briefing, frozen
+## at the final time on the result screen. Weather and threats run on it.
+func clock() -> float:
+	match phase:
+		Phase.PLAYING:
+			return phase_time + clock_offset
+		Phase.RESULT:
+			return match_time + clock_offset
+	return clock_offset
 
 
 func players() -> Array[Player]:
@@ -93,6 +106,8 @@ func new_match() -> void:
 	crawler.reset_to(crawler_spawn)
 	if crawler.systems != null:
 		crawler.systems.reset()
+	if crawler.searchlight != null:
+		crawler.searchlight.reset()
 	_reset_players.rpc()
 	_enter(Phase.BRIEFING)
 

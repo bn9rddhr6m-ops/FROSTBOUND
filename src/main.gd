@@ -27,6 +27,11 @@ extends Node
 ##   --screenshot=S:PATH    save the local view as PNG after S seconds
 ##   --test-range           small flat test range instead of the region (all peers; fast tests)
 ## Without --region or --test-range the game runs on the bare region landscape.
+##   --no-threats           no Світлоїди (balance tests of other systems)
+##   --threat-now           host sends one Світлоїд from behind the crawler right away
+##   --bot-navigator        local player takes the navigator seat and keeps the beam on the nearest eater
+##   --bot-flare            local player steps outside and lights a flare when an eater comes close
+##   --weather-at=SECONDS   start the weather clock this far into the night (look tests)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
 const CRAWLER_SPAWN: Vector3 = Vector3(0.0, 2.5, 0.0)
@@ -35,6 +40,8 @@ const SESSION_CONFIG: SessionConfig = preload("res://resources/session/mvp_sessi
 const FUEL_CONFIG: FuelConfig = preload("res://resources/power/fuel_mvp.tres")
 const GENERATOR_CONFIG: GeneratorConfig = preload("res://resources/power/generator_mvp.tres")
 const HEAT_CONFIG: HeatConfig = preload("res://resources/heat/heat_mvp.tres")
+const WEATHER_TIMELINE: WeatherTimeline = preload("res://resources/weather_timelines/mvp_night.tres")
+const THREAT_CONFIG: ThreatConfig = preload("res://resources/threats/light_eaters_mvp.tres")
 ## Region whose map and seeded content this build plays.
 const REGION_ID: StringName = &"coastal_shelf"
 ## --bot-crawl drives stop-and-go: full throttle for CRAWL_PUSH s, then coasts
@@ -80,6 +87,10 @@ var _bot_rescue: bool = false
 var _carry_bot: CarryBot
 var _cargo: CargoManager
 var _locations: LocationLayer
+var _weather: Weather
+var _threats: ThreatDirector
+var _bot_navigator: bool = false
+var _bot_flare: bool = false
 
 
 func _ready() -> void:
@@ -204,6 +215,10 @@ func _start_world() -> void:
 	systems.name = "Systems"
 	_crawler.add_child(systems)
 	systems.setup(_crawler, FUEL_CONFIG, GENERATOR_CONFIG, HEAT_CONFIG)
+	var searchlight := SearchlightControl.new()
+	searchlight.name = "SearchlightControl"
+	_crawler.add_child(searchlight)
+	searchlight.setup(_crawler)
 
 	_cargo = CargoManager.new()
 	_cargo.name = "Cargo"
@@ -224,6 +239,16 @@ func _start_world() -> void:
 	_session.name = "GameSession"
 	_world.add_child(_session)
 	_session.setup(config, _crawler, _interior, evac)
+	_weather = Weather.new()
+	_weather.name = "Weather"
+	_world.add_child(_weather)
+	var environments: Array[Node] = _world.find_children("*", "WorldEnvironment", true, false)
+	_weather.setup(WEATHER_TIMELINE, _session, _crawler, HEAT_CONFIG.default_ambient,
+			environments[0] as WorldEnvironment if not environments.is_empty() else null)
+	_threats = ThreatDirector.new()
+	_threats.name = "Threats"
+	_world.add_child(_threats)
+	_threats.setup(THREAT_CONFIG, _session, _crawler)
 	if _quit_on_result:
 		_session.phase_changed.connect(func(phase: GameSession.Phase) -> void:
 			if phase == GameSession.Phase.RESULT:
@@ -323,6 +348,12 @@ func _spawn_player(data: Variant) -> Node:
 		rescue.name = "RescueBot"
 		rescue.player = player
 		add_child(rescue)
+	if (_bot_navigator or _bot_flare) and local:
+		var threat_bot := ThreatBot.new()
+		threat_bot.name = "ThreatBot"
+		threat_bot.player = player
+		threat_bot.mode = ThreatBot.Mode.NAVIGATOR if _bot_navigator else ThreatBot.Mode.FLARE
+		add_child(threat_bot)
 	if _bot_carry > 0 and local:
 		_carry_bot = CarryBot.new()
 		_carry_bot.name = "CarryBot"
@@ -385,6 +416,16 @@ func _handle_cmdline() -> void:
 			_bot_rescue = true
 		elif arg.begins_with("--bot-carry="):
 			_bot_carry = arg.get_slice("=", 1).to_int()
+		elif arg == "--no-threats":
+			ThreatDirector.disabled = true
+		elif arg == "--threat-now":
+			ThreatDirector.test_rush = true
+		elif arg == "--bot-navigator":
+			_bot_navigator = true
+		elif arg == "--bot-flare":
+			_bot_flare = true
+		elif arg.begins_with("--weather-at="):
+			GameSession.clock_offset = arg.get_slice("=", 1).to_float()
 		elif arg == "--region":
 			_world_kind = WorldKind.REGION
 		elif arg == "--test-range":
@@ -500,6 +541,15 @@ func _report_and_quit() -> void:
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_carried()).size(),
 			_cargo.items().filter(func(i: CargoItem) -> bool: return i.is_secured()).size(),
 			_cargo.stat_poured_litres, loose_slide, knocks])
+		var w: WeatherState = _weather.current()
+		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
+			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,
+			w.outside_temperature, w.wind])
+		var beam: SearchlightControl = _crawler.searchlight
+		print("[threat] peer=%d alive=%d seen_max=%d spawned=%d banished=%d hull_drained=%.2f crew_drained=%.1f flares_lit=%d fled_from_flare=%d navigator=%d aim=%s" % [
+			multiplayer.get_unique_id(), _threats.eaters().size(), _threats.stat_seen_max, _threats.stat_spawned,
+			_threats.stat_banished, _threats.stat_hull_drained, _threats.stat_crew_drained, _threats.stat_flares_lit,
+			_threats.stat_fled_from_flare, beam.navigator_peer_id, beam.aim.snapped(Vector2.ONE * 0.01)])
 		if multiplayer.is_server():
 			var approved: PackedStringArray = []
 			for p: Player in _session.players():

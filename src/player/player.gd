@@ -54,6 +54,8 @@ var outside: bool = false
 var warmth: float = MAX_WARMTH
 ## Peer carrying this (frozen) player, 0 if none. Set by the host (CargoManager).
 var carried_by: int = 0
+## Hand flares left this match (host-owned, see ThreatDirector).
+var flares: int = 0
 ## Replicated: timestamped state for remote playback (see SnapshotBuffer).
 var net_state: PackedFloat64Array = PackedFloat64Array():
 	set = _set_net_state
@@ -128,6 +130,19 @@ func is_driving() -> bool:
 	return crawler.driver_peer_id == get_multiplayer_authority()
 
 
+func is_navigating() -> bool:
+	return crawler.searchlight != null and crawler.searchlight.navigator_peer_id == get_multiplayer_authority()
+
+
+## Where the body sits when in a seat, or Vector3.INF when standing.
+func _seat_position() -> Vector3:
+	if is_driving():
+		return crawler.driver_seat.sit_position
+	if is_navigating():
+		return crawler.searchlight.navigator_seat.sit_position
+	return Vector3.INF
+
+
 func is_frozen() -> bool:
 	return warmth <= 0.0
 
@@ -145,7 +160,7 @@ func _ready() -> void:
 ## Ask the host to go through the rear hatch (out if inside, in if outside).
 ## Local player only; the answer arrives in `_hatch_result`.
 func request_hatch() -> void:
-	if not is_local() or _hatch_pending or is_driving():
+	if not is_local() or _hatch_pending or is_driving() or is_navigating():
 		return
 	_hatch_pending = true
 	_server_hatch.rpc_id(1, not outside)
@@ -273,6 +288,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		_interact()
 	elif event.is_action_pressed(&"horn") and is_driving():
 		crawler.request_horn.rpc_id(1)
+	elif event.is_action_pressed(&"flare"):
+		light_flare()
+
+
+## Light a hand flare at your feet (outside only).
+func light_flare() -> void:
+	if ThreatDirector.instance == null or not ThreatDirector.instance.is_active():
+		return  # no Світлоїди this game, so no flares
+	if not outside:
+		show_notice("Фальшфеєр палять лише надворі")
+	elif flares <= 0:
+		show_notice("Фальшфеєрів не лишилося")
+	elif ThreatDirector.instance != null:
+		ThreatDirector.instance.request_flare.rpc_id(1)
 
 
 func _interact() -> void:
@@ -283,6 +312,9 @@ func _interact() -> void:
 		return
 	if is_driving():
 		crawler.driver_seat.interact(self)
+		return
+	if is_navigating():
+		crawler.searchlight.navigator_seat.interact(self)
 		return
 	var hit: Object = _look_hit()
 	var cargo: CargoManager = crawler.cargo
@@ -339,11 +371,15 @@ func _physics_process(delta: float) -> void:
 		_apply_remote_snapshot(net_buffer.sample(delta))
 		return
 	_sim_time += delta
-	if is_driving():
-		global_position = crawler.driver_seat.sit_position
+	var seat: Vector3 = _seat_position()
+	if seat != Vector3.INF:
+		global_position = seat
 		velocity = Vector3.ZERO
 		_reset_inertia()
-		_send_drive_input()
+		if is_driving():
+			_send_drive_input()
+		else:
+			crawler.searchlight.send_aim(rotation.y, pitch, delta)
 		_publish_state()
 		return
 	if carried_by != 0 and _follow_carrier():
@@ -379,6 +415,10 @@ func _physics_process(delta: float) -> void:
 		_update_stagger(delta)  # the crawler's motion only pushes you inside it
 	velocity.x = _walk_velocity.x + _stagger.x
 	velocity.z = _walk_velocity.z + _stagger.z
+	if outside and Weather.instance != null:
+		var gust: Vector3 = Weather.instance.wind_push()
+		velocity.x += gust.x
+		velocity.z += gust.z
 	move_and_slide()
 	if not outside:
 		_absorb_wall_hits()
@@ -454,6 +494,11 @@ func _process(delta: float) -> void:
 	else:
 		_head.position = Vector3(0.0, EYE_HEIGHT, 0.0)
 		_head.rotation = Vector3(pitch, 0.0, 0.0)
+	if is_local() and is_navigating():
+		# Head out of the roof hatch behind the searchlight.
+		_camera.global_transform = crawler.searchlight.view_transform()
+	elif _camera.transform != Transform3D.IDENTITY:
+		_camera.transform = Transform3D.IDENTITY
 	if _hint != null:
 		_update_hint()
 
@@ -557,6 +602,8 @@ func _update_hint() -> void:
 		lines.append_array(_cargo_hint())
 	if outside:
 		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
+		if flares > 0:
+			lines.append("F: фальшфеєр (%d)" % flares)
 		if _near_hatch_outside():
 			if crawler.speed_kmh() > crawler.config.hatch_entry_max_speed_kmh:
 				lines.append("Машина їде надто швидко, щоб залізти")
@@ -571,6 +618,12 @@ func _update_hint() -> void:
 		if is_driving():
 			target = crawler.driver_seat
 			lines.append("W/S: газ і реверс   A/D: поворот   H: гудок")
+		elif is_navigating():
+			target = crawler.searchlight.navigator_seat
+			if crawler.searchlight.is_on():
+				lines.append("Миша: наводити прожектор")
+			else:
+				lines.append("Прожектор без струму: увімкніть його лінію на щитку")
 		if target != null:
 			lines.append(target.interact_hint(self))
 		lines.append("%d км/год" % roundi(crawler.speed_kmh()))
@@ -625,7 +678,7 @@ func _build_synchronizer() -> void:
 
 	# Warmth is the host's: a second synchronizer with the host as authority.
 	var heat := SceneReplicationConfig.new()
-	for property: String in [".:warmth", ".:carried_by"]:
+	for property: String in [".:warmth", ".:carried_by", ".:flares"]:
 		var host_path := NodePath(property)
 		heat.add_property(host_path)
 		heat.property_set_replication_mode(host_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)

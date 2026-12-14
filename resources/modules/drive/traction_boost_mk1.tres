@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="1_tnwf1"]
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="2_1ymq3"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="3_4is7t"]
+
+[sub_resource type="Resource" id="Resource_hrrpk"]
+script = ExtResource("1_tnwf1")
+scrap = 30
+guild_credits = 100
+
+[sub_resource type="Resource" id="Resource_jomob"]
+script = ExtResource("2_1ymq3")
+stat = 1
+op = 1
+value = 1.25
+
+[sub_resource type="Resource" id="Resource_qbkt7"]
+script = ExtResource("2_1ymq3")
+stat = 6
+value = 0.2
+
+[sub_resource type="Resource" id="Resource_53146"]
+script = ExtResource("1_tnwf1")
+anomaly_cores = 1
+
+[resource]
+script = ExtResource("3_4is7t")
+slot = 0
+power_line = 1
+power_draw_kw = 15.0
+noise = 0.3
+unlock_cost = SubResource("Resource_53146")
+install_cost = SubResource("Resource_hrrpk")
+modifiers = Array[ExtResource("2_1ymq3")]([SubResource("Resource_jomob"), SubResource("Resource_qbkt7")])
+id = &"traction_boost_mk1"
+display_name = "Форсаж гусениць"
+description = "Електродопомога трансмісії: більше тяги, більше шуму."

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_handling.gd" id="1_63mjm"]
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="2_web6h"]
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="3_42ikh"]
+
+[sub_resource type="Resource" id="Resource_83adb"]
+script = ExtResource("1_63mjm")
+emits_interference = true
+interference_radius = 15.0
+interference_strength = 0.6
+
+[sub_resource type="Resource" id="Resource_v8iya"]
+script = ExtResource("3_42ikh")
+guild_credits = 600
+anomaly_cores = 1
+
+[resource]
+script = ExtResource("2_web6h")
+category = 3
+mass_kg = 25.0
+size = Vector3(0.5, 0.7, 0.5)
+value = SubResource("Resource_v8iya")
+handling = SubResource("Resource_83adb")
+id = &"ether_beacon"
+display_name = "Ефірний маяк"
+description = "Дивний передавач, що сам шепоче в ефір. Глушить ехолот і радіо."
+tags = Array[StringName]([&"contract", &"anomalous"])

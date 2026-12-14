@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="1_kubj4"]
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="2_kx4qg"]
+[ext_resource type="Resource" path="res://resources/modules/sensors/searchlight_mk1.tres" id="3_vk8gf"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="4_7j5db"]
+
+[sub_resource type="Resource" id="Resource_2kerm"]
+script = ExtResource("1_kubj4")
+scrap = 20
+guild_credits = 150
+
+[sub_resource type="Resource" id="Resource_ovyk3"]
+script = ExtResource("2_kx4qg")
+stat = 7
+value = 140.0
+
+[sub_resource type="Resource" id="Resource_343ae"]
+script = ExtResource("1_kubj4")
+anomaly_cores = 2
+
+[resource]
+script = ExtResource("4_7j5db")
+slot = 3
+tier = 2
+requires = ExtResource("3_vk8gf")
+power_line = 3
+power_draw_kw = 7.0
+heat_output_kw = 0.5
+unlock_cost = SubResource("Resource_343ae")
+install_cost = SubResource("Resource_2kerm")
+modifiers = Array[ExtResource("2_kx4qg")]([SubResource("Resource_ovyk3")])
+id = &"searchlight_mk2"
+display_name = "Прожектор «Маяк-2»"
+description = "Ксенонова лампа, вдвічі довший промінь, гріється."

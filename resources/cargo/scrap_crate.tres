@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="1_wigrb"]
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="2_veouy"]
+
+[sub_resource type="Resource" id="Resource_6o31e"]
+script = ExtResource("2_veouy")
+scrap = 15
+
+[resource]
+script = ExtResource("1_wigrb")
+category = 1
+mass_kg = 40.0
+size = Vector3(0.6, 0.4, 0.4)
+value = SubResource("Resource_6o31e")
+id = &"scrap_crate"
+display_name = "Ящик брухту"
+description = "Метал, дріт, болти. Розбирається на Брухт."

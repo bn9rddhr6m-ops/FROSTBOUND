@@ -5,6 +5,7 @@ extends Node
 ##   --host                 host immediately
 ##   --join=ADDRESS         join immediately (e.g. --join=127.0.0.1)
 ##   --bot-drive            local player takes the wheel and drives in a circle
+##   --bot-exit             local player steps out of the rear hatch
 ##   --quit-after=SECONDS   print a status report and quit (headless tests)
 ##   --trace                print crawler state once per second
 ##   --bot-brake            bot drives straight, brakes hard by reversing, then circles
@@ -32,6 +33,7 @@ var _smooth_max: float = 0.0
 var _smooth_samples: int = 0
 ## Skip spawn and connection settling before measuring.
 var _measure_after: float = 3.0
+var _bot_exit: bool = false
 
 
 func _ready() -> void:
@@ -162,6 +164,8 @@ func _spawn_player(data: Variant) -> Node:
 			_schedule(player, 7.0, Vector2(-1.0, 0.0))  # hard brake: full reverse
 			_schedule(player, 8.5, Vector2(1.0, 0.6))  # then a tight turn
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
+	if _bot_exit and peer_id == multiplayer.get_unique_id():
+		get_tree().create_timer(1.0).timeout.connect(player.go_outside)
 	return player
 
 
@@ -196,6 +200,8 @@ func _handle_cmdline() -> void:
 			SnapshotBuffer.sim_loss = arg.get_slice("=", 1).to_float() / 100.0
 		elif arg == "--net-naive":
 			Crawler.naive_smoothing = true
+		elif arg == "--bot-exit":
+			_bot_exit = true
 		elif arg == "--trace":
 			var timer := Timer.new()
 			timer.wait_time = 1.0
@@ -246,7 +252,12 @@ func _report_and_quit() -> void:
 		for child: Node in _interior.get_children():
 			if child is Player:
 				var p := child as Player
-				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), " (driver)" if p.is_driving() else ""])
+				var state: String = ""
+				if p.is_driving():
+					state = " (driver)"
+				elif p.outside:
+					state = " (outside, warmth %d%%)" % roundi(p.warmth)
+				players.append("%s@%s%s" % [p.name, p.position.snapped(Vector3.ONE * 0.01), state])
 		var local: Player = _interior.get_node_or_null(str(multiplayer.get_unique_id())) as Player
 		if local != null:
 			print("[inertia] peer=%d max_stagger=%.2f m/s stagger_distance=%.2f m" % [

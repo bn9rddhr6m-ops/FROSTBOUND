@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="SectorData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="1_shd0u"]
+[ext_resource type="Script" path="res://src/data/sectors/loot_entry.gd" id="2_fwpll"]
+[ext_resource type="Resource" path="res://resources/cargo/fuel_can_20l.tres" id="3_br3sv"]
+[ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="4_xhfl0"]
+[ext_resource type="Script" path="res://src/data/sectors/sector_data.gd" id="5_8sgxy"]
+[ext_resource type="Script" path="res://src/data/sectors/threat_spawn.gd" id="6_11n84"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="7_vu76n"]
+[ext_resource type="Resource" path="res://resources/weather/clear_night.tres" id="8_fjf6u"]
+[ext_resource type="Resource" path="res://resources/weather/snowfall.tres" id="9_7koye"]
+
+[sub_resource type="Resource" id="Resource_riuay"]
+script = ExtResource("1_shd0u")
+scrap = 10
+guild_credits = 20
+
+[sub_resource type="Resource" id="Resource_yfgoo"]
+script = ExtResource("2_fwpll")
+cargo = ExtResource("3_br3sv")
+weight = 3.0
+min_count = 0
+max_count = 2
+
+[sub_resource type="Resource" id="Resource_dx7as"]
+script = ExtResource("2_fwpll")
+cargo = ExtResource("4_xhfl0")
+weight = 2.0
+max_count = 2
+
+[sub_resource type="Resource" id="Resource_be73g"]
+script = ExtResource("6_11n84")
+
+[resource]
+script = ExtResource("5_8sgxy")
+weather_pool = Array[ExtResource("7_vu76n")]([ExtResource("8_fjf6u"), ExtResource("9_7koye")])
+threats = Array[ExtResource("6_11n84")]([SubResource("Resource_be73g")])
+loot = Array[ExtResource("2_fwpll")]([SubResource("Resource_yfgoo"), SubResource("Resource_dx7as")])
+completion_reward = SubResource("Resource_riuay")
+id = &"shelf_ice_road"
+display_name = "Крижаний тракт"
+description = "Старий зимник уздовж берега. Рівно, тихо, підозріло тихо."

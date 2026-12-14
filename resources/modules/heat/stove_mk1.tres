@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_da362"]
+[ext_resource type="Script" path="res://src/data/modules/module_data.gd" id="2_yre7c"]
+
+[resource]
+script = ExtResource("2_yre7c")
+slot = 2
+fuel_per_minute = 0.05
+heat_output_kw = 25.0
+noise = 0.05
+id = &"stove_mk1"
+display_name = "Буржуйка"
+description = "Дизельна пічка в салоні. Гріє без генератора, але палить пальне."
+tags = Array[StringName]([&"starter"])

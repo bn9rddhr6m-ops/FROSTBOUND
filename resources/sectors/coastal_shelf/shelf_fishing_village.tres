@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="SectorData" format=3]
+
+[ext_resource type="Script" path="res://src/data/sectors/loot_entry.gd" id="1_jjukk"]
+[ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="2_ifw2q"]
+[ext_resource type="Resource" path="res://resources/cargo/flare_box.tres" id="3_juvdi"]
+[ext_resource type="Resource" path="res://resources/cargo/fuel_can_20l.tres" id="4_lowjv"]
+[ext_resource type="Resource" path="res://resources/cargo/anomaly_core.tres" id="5_rclqo"]
+[ext_resource type="Script" path="res://src/data/sectors/sector_data.gd" id="6_nmbbh"]
+[ext_resource type="Script" path="res://src/data/sectors/threat_spawn.gd" id="7_tbjgh"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="8_u5qn2"]
+[ext_resource type="Resource" path="res://resources/weather/snowfall.tres" id="9_gh4aa"]
+[ext_resource type="Resource" path="res://resources/weather/ice_fog.tres" id="10_rxrxd"]
+
+[sub_resource type="Resource" id="Resource_umfgy"]
+script = ExtResource("1_jjukk")
+cargo = ExtResource("2_ifw2q")
+weight = 4.0
+min_count = 2
+max_count = 4
+
+[sub_resource type="Resource" id="Resource_4ufj2"]
+script = ExtResource("1_jjukk")
+cargo = ExtResource("3_juvdi")
+weight = 1.5
+min_count = 0
+
+[sub_resource type="Resource" id="Resource_d0mw5"]
+script = ExtResource("1_jjukk")
+cargo = ExtResource("4_lowjv")
+weight = 2.0
+max_count = 2
+
+[sub_resource type="Resource" id="Resource_6r4a4"]
+script = ExtResource("1_jjukk")
+cargo = ExtResource("5_rclqo")
+weight = 0.3
+min_count = 0
+
+[sub_resource type="Resource" id="Resource_4mmfh"]
+script = ExtResource("7_tbjgh")
+threat = 1
+
+[sub_resource type="Resource" id="Resource_ditue"]
+script = ExtResource("7_tbjgh")
+weight = 0.5
+max_active = 1
+
+[resource]
+script = ExtResource("6_nmbbh")
+kind = 1
+difficulty = 2
+length_m = 900.0
+weather_pool = Array[ExtResource("8_u5qn2")]([ExtResource("9_gh4aa"), ExtResource("10_rxrxd")])
+threats = Array[ExtResource("7_tbjgh")]([SubResource("Resource_4mmfh"), SubResource("Resource_ditue")])
+loot = Array[ExtResource("1_jjukk")]([SubResource("Resource_umfgy"), SubResource("Resource_4ufj2"), SubResource("Resource_d0mw5"), SubResource("Resource_6r4a4")])
+contract_points = 1
+id = &"shelf_fishing_village"
+display_name = "Рибальське селище"
+description = "Вмерзлі в лід хати й баркаси. Є що поцупити, якщо вийти назовні."

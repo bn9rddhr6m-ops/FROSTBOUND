@@ -1,13 +1,13 @@
 class_name Seat
-extends StaticBody3D
-## Interactable seat inside the interior proxy. Lives on the "interior" layer.
+extends Interactable
+## Driver seat. Ownership is decided by the host (see Crawler RPCs).
 
-var crawler: Crawler
 ## Where a seated player's body origin is placed, in interior-space global coords.
 var sit_position: Vector3
 
 
-func interact_hint(peer_id: int) -> String:
+func interact_hint(player: Player) -> String:
+	var peer_id: int = player.get_multiplayer_authority()
 	if crawler.driver_peer_id == peer_id:
 		return "E: встати з-за керма"
 	if crawler.driver_peer_id == 0:
@@ -15,7 +15,8 @@ func interact_hint(peer_id: int) -> String:
 	return "Кермо зайняте"
 
 
-func interact(peer_id: int) -> void:
+func interact(player: Player) -> void:
+	var peer_id: int = player.get_multiplayer_authority()
 	if crawler.driver_peer_id == peer_id:
 		crawler.request_leave_driver_seat.rpc_id(1)
 	elif crawler.driver_peer_id == 0:

@@ -39,7 +39,7 @@ def ground():
             # flatten under & around the vehicle, carve track ruts behind it
             r = max(0.0, min(1.0, (abs(x) - 3.2) / 6.0))
             h = h * (0.08 + 0.92 * r)
-            for tx in (-2.05, 2.05):
+            for tx in ((-2.05, 2.05) if y > 0.5 else (-2.35, 2.35)):
                 d = abs(x - tx)
                 if d < 0.6 and y < 9.4:
                     h -= 0.11 * (1 - (d / 0.6) ** 2) * (1.0 if y < 7.0 else (9.4 - y) / 2.4)
@@ -74,7 +74,7 @@ def ice_slabs():
         side = rnd.choice((-1, 1))
         x = side * rnd.uniform(5.5, 20)
         y = rnd.uniform(-10, 30)
-        if (-16 < x < 0 and 9 < y < 26) or (3 < x < 16 and -22 < y < -8) or abs(x) < 7:
+        if (-16 < x < 0 and 9 < y < 26) or (3 < x < 17 and -28 < y < -10) or abs(x) < 7:
             continue
         sx, sy, sz = rnd.uniform(1.5, 4.5), rnd.uniform(1.2, 3.5), rnd.uniform(0.25, 0.7)
         p = Part(f'IceSlab_{k}', m, 0.04, coll_=ENV)
@@ -266,8 +266,8 @@ if not NOFOG:
 
 cams = {
     'hero': camera('cam_hero', (-7.2, 15.2, 1.35), (0.3, 4.0, 2.5), 24),
-    'side': camera('cam_side', (-24, 1.0, 3.2), (0, 1.0, 2.2), 38),
-    'rear': camera('cam_rear', (9.5, -17, 3.6), (0, -3.5, 2.3), 30),
+    'side': camera('cam_side', (-29, -0.8, 3.0), (0, -0.8, 2.3), 36),
+    'rear': camera('cam_rear', (10.5, -22.5, 3.4), (0, -6.0, 2.5), 30),
     'detail': camera('cam_detail', (-6.2, 12.6, 1.0), (-1.6, 7.4, 1.3), 28),
     'top': camera('cam_top', (-14, 16, 13), (0, 1.5, 1.5), 32),
 }

@@ -20,7 +20,9 @@ DECK_T = 0.1
 DECK_TOP = DECK_Z + DECK_T
 
 Y_FRONT = 4.5
-Y_REAR = -3.9
+Y_REAR = -5.75       # rear living module (longer, wider: 'house on tracks')
+REAR_LEN = 9.0
+REAR_TX = 2.35
 
 
 def materials():
@@ -173,18 +175,22 @@ def idler(name, c, r, side, mats, coll_):
     return st.done()
 
 
-def track_unit(P, unit, y0, mats, coll_, length=5.7):
+def track_unit(P, unit, y0, mats, coll_, length=5.7, TX=TRACK_X):
     hl = length / 2
+    dx = TX - TRACK_X
     idl = (y0 + hl, 0.80, 0.40)
     spr = (y0 - hl, 0.86, 0.42)
     wz = PLATE_T + GROUSER + WHEEL_R
-    wheels = [(y0 - 2.05 + i * 0.82, wz, WHEEL_R) for i in range(6)]
-    rollers = [(y0 + d, 1.25, 0.12) for d in (-1.5, 0.0, 1.5)]
+    nw = int((length - 1.6) / 0.82 + 1e-6) + 1
+    span = (nw - 1) * 0.82
+    wheels = [(y0 - span / 2 + i * 0.82, wz, WHEEL_R) for i in range(nw)]
+    nr = max(3, round(length / 2.0))
+    rollers = [(y0 - (hl - 1.35) + k * 2 * (hl - 1.35) / (nr - 1), 1.25, 0.12) for k in range(nr)]
     samples, pitch = track_samples([idl, spr] + wheels + rollers, 0.165)
     tv, tf = link_template(pitch)
     wheel_objs = []
     for side in (-1, 1):
-        xc = side * TRACK_X
+        xc = side * TX
         belt = Part(f"{unit}_Track_{'L' if side < 0 else 'R'}", mats['track'], bevel=0.006, seg=1, coll_=coll_)
         for (p, tan) in samples:
             ty, tz = tan
@@ -205,27 +211,27 @@ def track_unit(P, unit, y0, mats, coll_, length=5.7):
         # suspension: trailing arms + torsion housings + outer bogie frame
         d = P(unit, 'dark', 0.015)
         for i, (y, z, r) in enumerate(wheels):
-            hx = side * (TRACK_X - TRACK_W / 2 - 0.12)
-            d.box((side * 1.56, y + 0.22, 0.62), (0.12, 0.2, 0.2))                       # torsion housing
-            d.tube((side * 1.56, y + 0.22, 0.62), (hx, y, z), 0.06, 8)
-            d.cyl((side * (TRACK_X + 0.43), y, z), 0.12, 0.05, 'X', 20)                  # outer hub cap
+            hx = side * (TX - TRACK_W / 2 - 0.12)
+            d.box((side * (1.56 + dx), y + 0.22, 0.62), (0.12, 0.2, 0.2))                       # torsion housing
+            d.tube((side * (1.56 + dx), y + 0.22, 0.62), (hx, y, z), 0.06, 8)
+            d.cyl((side * (TX + 0.43), y, z), 0.12, 0.05, 'X', 20)                  # outer hub cap
             if i % 2 == 0 and i + 1 < len(wheels):                                     # bogie link plate
                 y1 = wheels[i + 1][0]
-                d.box((side * (TRACK_X + 0.47), (y + y1) / 2, z + 0.02), (0.035, y1 - y + 0.25, 0.2))
-                d.rivets_line((side * (TRACK_X + 0.49), y + 0.05, z + 0.08), (side * (TRACK_X + 0.49), y1 - 0.05, z + 0.08),
+                d.box((side * (TX + 0.47), (y + y1) / 2, z + 0.02), (0.035, y1 - y + 0.25, 0.2))
+                d.rivets_line((side * (TX + 0.49), y + 0.05, z + 0.08), (side * (TX + 0.49), y1 - 0.05, z + 0.08),
                               (side, 0, 0), 0.1, 0.014)
                 # shock absorber
-                d.tube((side * (TRACK_X + 0.5), y + 0.2, z + 0.1), (side * (TRACK_X + 0.5), y + 0.45, 1.35), 0.045, 10)
-                P(unit, 'chrome').tube((side * (TRACK_X + 0.5), y + 0.33, 0.75), (side * (TRACK_X + 0.5), y + 0.43, 1.2), 0.025, 8)
+                d.tube((side * (TX + 0.5), y + 0.2, z + 0.1), (side * (TX + 0.5), y + 0.45, 1.35), 0.045, 10)
+                P(unit, 'chrome').tube((side * (TX + 0.5), y + 0.33, 0.75), (side * (TX + 0.5), y + 0.43, 1.2), 0.025, 8)
         # idler tensioner + sprocket final drive
-        d.box((side * 1.62, idl[0] - 0.35, idl[1]), (0.18, 0.9, 0.22))
-        d.cyl((side * 1.55, spr[0], spr[1]), 0.3, 0.3, 'X', 24)
+        d.box((side * (1.62 + dx), idl[0] - 0.35, idl[1]), (0.18, 0.9, 0.22))
+        d.cyl((side * (1.55 + dx), spr[0], spr[1]), 0.3, 0.3, 'X', 24)
         for k in range(12):
             a = 2 * pi * k / 12
-            d.cyl((side * 1.4, spr[0] + 0.25 * cos(a), spr[1] + 0.25 * sin(a)), 0.02, 0.05, 'X', 6)
+            d.cyl((side * (1.4 + dx), spr[0] + 0.25 * cos(a), spr[1] + 0.25 * sin(a)), 0.02, 0.05, 'X', 6)
         # top skirt: outer beam that carries fender & return rollers
-        d.box((side * (TRACK_X + 0.5), y0, 1.42), (0.06, length + 0.3, 0.16))
-        d.rivets_line((side * (TRACK_X + 0.535), y0 - hl, 1.42), (side * (TRACK_X + 0.535), y0 + hl, 1.42), (side, 0, 0), 0.18, 0.016)
+        d.box((side * (TX + 0.5), y0, 1.42), (0.06, length + 0.3, 0.16))
+        d.rivets_line((side * (TX + 0.535), y0 - hl, 1.42), (side * (TX + 0.535), y0 + hl, 1.42), (side, 0, 0), 0.18, 0.016)
     return wheel_objs, (idl, spr)
 
 
@@ -403,49 +409,52 @@ def build(coll_, dressing=True):
 
     # ===================== tracks, both units
     fw, (fidl, fspr) = track_unit(P, 'Front', Y_FRONT, mats, coll_)
-    rw, (ridl, rspr) = track_unit(P, 'Rear', Y_REAR, mats, coll_)
+    rw, (ridl, rspr) = track_unit(P, 'Rear', Y_REAR, mats, coll_, REAR_LEN, REAR_TX)
     misc += fw + rw
 
-    for unit, y0 in (('Front', Y_FRONT), ('Rear', Y_REAR)):
+    for unit, y0, L, TX in (('Front', Y_FRONT, 5.7, TRACK_X), ('Rear', Y_REAR, REAR_LEN, REAR_TX)):
         p = P(unit, 'paint', 0.02)
         d = P(unit, 'dark', 0.015)
         rv = P(unit, 'paint')
-        ylo, yhi = y0 - 3.25, y0 + 3.25
+        H = L / 2 + 0.4
+        DX = TX + 0.57
+        BH = TX - 0.55
+        ylo, yhi = y0 - H, y0 + H
         # belly hull between the tracks, sloped nose & tail
-        p.hexa([(-1.5, ylo + 0.4, 0.42), (1.5, ylo + 0.4, 0.42), (1.5, yhi - 0.4, 0.42), (-1.5, yhi - 0.4, 0.42),
-                (-1.5, ylo, DECK_Z), (1.5, ylo, DECK_Z), (1.5, yhi, DECK_Z), (-1.5, yhi, DECK_Z)])
+        p.hexa([(-BH, ylo + 0.4, 0.42), (BH, ylo + 0.4, 0.42), (BH, yhi - 0.4, 0.42), (-BH, yhi - 0.4, 0.42),
+                (-BH, ylo, DECK_Z), (BH, ylo, DECK_Z), (BH, yhi, DECK_Z), (-BH, yhi, DECK_Z)])
         # deck & fenders
-        p.box_mm((-2.62, ylo, DECK_Z), (2.62, yhi, DECK_TOP))
-        rv.rivets_line((-2.6, ylo + 0.1, DECK_TOP), (-2.6, yhi - 0.1, DECK_TOP), (0, 0, 1), 0.2)
-        rv.rivets_line((2.6, ylo + 0.1, DECK_TOP), (2.6, yhi - 0.1, DECK_TOP), (0, 0, 1), 0.2)
+        p.box_mm((-DX, ylo, DECK_Z), (DX, yhi, DECK_TOP))
+        rv.rivets_line((-(DX - 0.02), ylo + 0.1, DECK_TOP), (-(DX - 0.02), yhi - 0.1, DECK_TOP), (0, 0, 1), 0.2)
+        rv.rivets_line(((DX - 0.02), ylo + 0.1, DECK_TOP), ((DX - 0.02), yhi - 0.1, DECK_TOP), (0, 0, 1), 0.2)
         for side in (-1, 1):
             # fender lip
-            d.box((side * 2.64, y0, DECK_Z + 0.02), (0.06, 6.5, 0.18))
+            d.box((side * (DX + 0.02), y0, DECK_Z + 0.02), (0.06, 2 * H, 0.18))
             # angled fender ends front & rear
             for e in (-1, 1):
-                ye = y0 + e * 3.25
-                p.hexa([(side * 1.55, ye, DECK_Z), (side * 2.62, ye, DECK_Z),
-                        (side * 2.62, ye + e * 0.55, DECK_Z - 0.4), (side * 1.55, ye + e * 0.55, DECK_Z - 0.4),
-                        (side * 1.55, ye, DECK_TOP), (side * 2.62, ye, DECK_TOP),
-                        (side * 2.62, ye + e * 0.55, DECK_Z - 0.3), (side * 1.55, ye + e * 0.55, DECK_Z - 0.3)]
+                ye = y0 + e * H
+                p.hexa([(side * (BH + 0.05), ye, DECK_Z), (side * DX, ye, DECK_Z),
+                        (side * DX, ye + e * 0.55, DECK_Z - 0.4), (side * (BH + 0.05), ye + e * 0.55, DECK_Z - 0.4),
+                        (side * (BH + 0.05), ye, DECK_TOP), (side * DX, ye, DECK_TOP),
+                        (side * DX, ye + e * 0.55, DECK_Z - 0.3), (side * (BH + 0.05), ye + e * 0.55, DECK_Z - 0.3)]
                        if side * e > 0 else
-                       [(side * 2.62, ye, DECK_Z), (side * 1.55, ye, DECK_Z),
-                        (side * 1.55, ye + e * 0.55, DECK_Z - 0.4), (side * 2.62, ye + e * 0.55, DECK_Z - 0.4),
-                        (side * 2.62, ye, DECK_TOP), (side * 1.55, ye, DECK_TOP),
-                        (side * 1.55, ye + e * 0.55, DECK_Z - 0.3), (side * 2.62, ye + e * 0.55, DECK_Z - 0.3)])
+                       [(side * DX, ye, DECK_Z), (side * (BH + 0.05), ye, DECK_Z),
+                        (side * (BH + 0.05), ye + e * 0.55, DECK_Z - 0.4), (side * DX, ye + e * 0.55, DECK_Z - 0.4),
+                        (side * DX, ye, DECK_TOP), (side * (BH + 0.05), ye, DECK_TOP),
+                        (side * (BH + 0.05), ye + e * 0.55, DECK_Z - 0.3), (side * DX, ye + e * 0.55, DECK_Z - 0.3)])
                 # red marker lamp on the fender end
-                lamp(P, unit, mats, (side * 2.45, ye + e * 0.3, DECK_Z - 0.05), (0, e, 0.3), 0.05, 0.06,
+                lamp(P, unit, mats, (side * (DX - 0.17), ye + e * 0.3, DECK_Z - 0.05), (0, e, 0.3), 0.05, 0.06,
                      lights=lights if e > 0 or unit == 'Rear' else None, energy=3, spot=80,
                      color=(1, 0.08, 0.03), cage=False)
-                P(unit, 'red').cyl((side * 2.45, ye + e * 0.34, DECK_Z - 0.04), 0.045, 0.02, 'Z', 16,
+                P(unit, 'red').cyl((side * (DX - 0.17), ye + e * 0.34, DECK_Z - 0.04), 0.045, 0.02, 'Z', 16,
                                    R=look_rot((0, e, 0.3)))
             # mud flaps
-            P(unit, 'rubber', 0.01).box((side * TRACK_X, y0 - 3.95, 0.95), (0.9, 0.025, 0.75))
+            P(unit, 'rubber', 0.01).box((side * TX, y0 - H - 0.7, 0.95), (0.9, 0.025, 0.75))
         # tow hooks
         for side in (-1, 1):
             for e in (-1, 1):
-                d.torus((side * 1.2, y0 + e * 3.45, 0.85), 0.11, 0.03, 'X', 20, 8)
-                d.box((side * 1.2, y0 + e * 3.32, 0.85), (0.12, 0.2, 0.18))
+                d.torus((side * 1.2, y0 + e * (H + 0.2), 0.85), 0.11, 0.03, 'X', 20, 8)
+                d.box((side * 1.2, y0 + e * (H + 0.07), 0.85), (0.12, 0.2, 0.18))
 
     # ===================== FRONT UNIT (tractor / cab)
     U = 'Front'
@@ -457,17 +466,17 @@ def build(coll_, dressing=True):
 
     CAB = dict(x=2.15, y0=4.15, y1=6.95, z0=DECK_TOP, z1=4.15)
     # main cab box
-    p.box_mm((-CAB['x'], CAB['y0'], CAB['z0']), (CAB['x'], CAB['y1'], CAB['z1']))
+    P(U, 'paint', 0.16, 5).box_mm((-CAB['x'], CAB['y0'], CAB['z0']), (CAB['x'], CAB['y1'], CAB['z1']))
     # skin panels with rivets on the sides
     for side in (-1, 1):
-        for (ya, yb) in ((4.2, 5.5), (5.55, 6.9)):
+        for (ya, yb) in ((4.32, 5.5), (5.55, 6.76)):
             panel(p, rv, (side * CAB['x'] - 0.001, ya, 1.75), (side * CAB['x'] + 0.001, yb, 2.85), 0, side)
     # nose / hood with grille
-    p.hexa([(-1.65, 6.95, DECK_TOP), (1.65, 6.95, DECK_TOP), (1.65, 7.95, DECK_TOP), (-1.65, 7.95, DECK_TOP),
+    P(U, 'paint', 0.13, 5).hexa([(-1.65, 6.95, DECK_TOP), (1.65, 6.95, DECK_TOP), (1.65, 7.95, DECK_TOP), (-1.65, 7.95, DECK_TOP),
             (-1.65, 6.95, 3.05), (1.65, 6.95, 3.05), (1.65, 7.95, 2.85), (-1.65, 7.95, 2.85)])
-    rv.rivets_line((-1.6, 7.0, 3.06), (-1.6, 7.9, 2.86), (0, 0.2, 1), 0.1)
-    rv.rivets_line((1.6, 7.0, 3.06), (1.6, 7.9, 2.86), (0, 0.2, 1), 0.1)
-    rv.rivets_line((-1.6, 7.93, 2.83), (1.6, 7.93, 2.83), (0, 1, 0), 0.12)
+    rv.rivets_line((-1.42, 7.1, 3.06), (-1.42, 7.8, 2.88), (0, 0.2, 1), 0.1)
+    rv.rivets_line((1.42, 7.1, 3.06), (1.42, 7.8, 2.88), (0, 0.2, 1), 0.1)
+    rv.rivets_line((-1.4, 7.95, 2.62), (1.4, 7.95, 2.62), (0, 1, 0), 0.12)
     # hood hinge line and latches
     d.cyl((0, 7.0, 3.07), 0.03, 3.2, 'X', 10)
     for x in (-1.4, 1.4):
@@ -551,7 +560,7 @@ def build(coll_, dressing=True):
 
     # cab roof: rack, light bar, searchlights, beacon, horns, antenna
     rz = CAB['z1']
-    p.box_mm((-2.05, 4.25, rz), (2.05, 6.85, rz + 0.08))
+    p.box_mm((-1.9, 4.35, rz - 0.02), (1.9, 6.75, rz + 0.06))
     railing(d, [(-1.95, 4.35, rz + 0.08), (1.95, 4.35, rz + 0.08), (1.95, 6.7, rz + 0.08), (-1.95, 6.7, rz + 0.08)],
             h=0.35, r=0.022, post_every=0.8, closed=True)
     for i in range(4):   # light bar
@@ -581,8 +590,8 @@ def build(coll_, dressing=True):
     d.cyl((1.3, 4.6, rz + 1.1), 0.008, 2.0, 'Z', 6, 0.004)
 
     # engine compartment behind the cab
-    EY0, EY1, EZ = 1.35, 4.15, 3.45
-    p.box_mm((-1.85, EY0, DECK_TOP), (1.85, EY1, EZ))
+    EY0, EY1, EZ = 1.35, 4.15, 3.95
+    P(U, 'paint', 0.12, 4).box_mm((-1.85, EY0, DECK_TOP), (1.85, EY1 - 0.05, EZ))
     for side in (-1, 1):
         louvers(d, side * 1.85, 1.6, 2.6, 2.1, 3.1, side, 9)
         louvers(d, side * 1.85, 2.8, 3.8, 2.1, 3.1, side, 9)
@@ -594,7 +603,7 @@ def build(coll_, dressing=True):
     p.box_mm((-0.8, 3.1, EZ), (0.8, 3.9, EZ + 0.06))
     rv.rivet_frame((-0.8, 3.1, EZ), (0.8, 3.9, EZ + 0.06), 2, 1, 0.12)
     # rear face access door (gangway connection)
-    d.box_mm((-0.75, EY0 - 0.03, 1.75), (0.75, EY0, 3.35))
+    d.box_mm((-0.75, EY0 - 0.03, 1.72), (0.75, EY0, 3.85))
     # exhaust stack: left side, between cab and engine bay (as in the reference)
     stacks = []
     d.box_mm((-2.3, 3.8, DECK_TOP), (-1.85, 4.15, 2.3))     # muffler box
@@ -708,73 +717,87 @@ def build(coll_, dressing=True):
     # ===================== articulation / hitch / gangway
     H = 'Hitch'
     hd = P(H, 'dark', 0.015)
-    hd.box_mm((-0.35, -0.75, 0.6), (0.35, 1.45, 1.0))
+    hd.box_mm((-0.35, -1.1, 0.6), (0.35, 1.45, 1.0))
     hd.cyl((0, 0.35, 0.8), 0.32, 0.6, 'Z', 32)
     hd.cyl((0, 0.35, 1.12), 0.36, 0.06, 'Z', 32)
     for k in range(12):
         a = 2 * pi * k / 12
         hd.cyl((0.27 * cos(a), 0.35 + 0.27 * sin(a), 1.16), 0.02, 0.04, 'Z', 6)
     for side in (-1, 1):   # steering rams
-        a, b = V((side * 1.2, 1.4, 1.1)), V((side * 0.45, -0.7, 1.0))
+        a, b = V((side * 1.2, 1.4, 1.1)), V((side * 0.45, -0.95, 1.0))
         hd.tube(a, a.lerp(b, 0.55), 0.07, 14)
         P(H, 'chrome').tube(a.lerp(b, 0.55), b, 0.035, 10)
         P(H, 'rubber').tube(a + V((0, -0.2, 0.08)), b + V((0, 0.3, 0.1)), 0.02, 6)
-    bellows(P(H, 'rubber', 0.01), -0.8, 1.35, 2.6, 1.6, 1.8, 14)
+    bellows(P(H, 'rubber', 0.01), -1.0, 1.35, DECK_TOP + 1.2, 1.7, 2.45, 14)
     # walkway plate across the joint
-    hd.box_mm((-0.7, -0.75, 1.6), (0.7, 1.35, 1.65))
+    hd.box_mm((-0.75, -1.0, 1.6), (0.75, 1.35, 1.65))
 
-    # ===================== REAR UNIT (living module)
+    # ===================== REAR UNIT (living module): sized for 2-4 players walking around inside
     U = 'Rear'
     p = P(U, 'paint', 0.03)
-    pb = P(U, 'paint', 0.12, 3)
+    pb = P(U, 'paint', 0.3, 6)
     pa = P(U, 'paint2', 0.02)
     d = P(U, 'dark', 0.015)
     rv = P(U, 'paint')
-    gl = P(U, 'glass')
-    BX, BY0, BY1, BZ = 2.0, -7.05, -0.8, 4.55
+    BX, BY0, BY1, BZ = 2.3, -10.45, -1.0, 4.85      # outer box 4.6 x 9.45 x 3.2 (inside ~4.2 x 9.0 x 2.9)
+    DXR = REAR_TX + 0.57
+    LEN = BY1 - BY0
+    def Y(t):
+        return BY0 + t * LEN
     pb.box_mm((-BX, BY0, DECK_TOP), (BX, BY1, BZ))
-    # skin panels on both sides & front/back
+    # skin panels on both sides
+    n_pan = 6
+    ys = [BY0 + 0.3 + (LEN - 0.6) * i / n_pan for i in range(n_pan + 1)]
     for side in (-1, 1):
-        ys = [-6.95, -5.45, -3.95, -2.45, -0.9]
-        for a, b in zip(ys, ys[1:]):
-            panel(p, rv, (side * BX - 0.001, a + 0.03, 1.8), (side * BX + 0.001, b - 0.03, 3.05), 0, side)
-            panel(p, rv, (side * BX - 0.001, a + 0.03, 3.12), (side * BX + 0.001, b - 0.03, 4.3), 0, side)
-    # side door (left) with porthole, portholes (warm glow), louvers
-    d.box_mm((-BX - 0.04, -2.35, 1.72), (-BX, -1.3, 3.75))
-    for (y, z) in ((-1.82, 3.25),):
-        d.torus((-BX - 0.05, y, z), 0.17, 0.035, 'X', 28, 8)
-        P(U, 'warm').cyl((-BX - 0.03, y, z), 0.16, 0.02, 'X', 28)
-    d.box((-BX - 0.08, -1.45, 2.65), (0.04, 0.06, 0.3))
+        for a_, b_ in zip(ys, ys[1:]):
+            panel(p, rv, (side * BX - 0.001, a_ + 0.03, 1.8), (side * BX + 0.001, b_ - 0.03, 3.15), 0, side)
+            panel(p, rv, (side * BX - 0.001, a_ + 0.03, 3.22), (side * BX + 0.001, b_ - 0.03, BZ - 0.36), 0, side)
+    # side door (left, front part) with porthole
+    dy0, dy1 = Y(0.80), Y(0.80) + 1.05
+    d.box_mm((-BX - 0.04, dy0, 1.72), (-BX, dy1, 3.9))
+    d.torus((-BX - 0.05, (dy0 + dy1) / 2, 3.35), 0.17, 0.035, 'X', 28, 8)
+    P(U, 'warm').cyl((-BX - 0.03, (dy0 + dy1) / 2, 3.35), 0.16, 0.02, 'X', 28)
+    d.box((-BX - 0.08, dy1 - 0.15, 2.7), (0.04, 0.06, 0.3))
+    for z in (2.0, 3.6):
+        d.cyl((-BX - 0.04, dy0 + 0.02, z), 0.03, 0.22, 'Z', 12)
+    # side door steps down to the deck/snow
+    for k, z in enumerate((1.2, 0.8, 0.42)):
+        d.box_mm((-DXR - 0.35 - 0.0 * k, dy0, z - 0.03), (-DXR + 0.05, dy1, z))
+    # portholes (warm glow) and vents
     for side in (-1, 1):
-        for y in (-5.9, -4.4, -3.3):
-            if side < 0 and y == -3.3:
-                continue
-            d.torus((side * (BX + 0.05), y, 3.55), 0.2, 0.04, 'X', 28, 8)
+        for t in (0.12, 0.3, 0.48, 0.64):
+            y = Y(t)
+            d.torus((side * (BX + 0.05), y, 3.7), 0.22, 0.045, 'X', 28, 8)
             for k in range(8):
                 a = 2 * pi * k / 8
-                d.cyl((side * (BX + 0.06), y + 0.2 * cos(a), 3.55 + 0.2 * sin(a)), 0.016, 0.03, 'X', 6)
-            P(U, 'warm').cyl((side * (BX + 0.03), y, 3.55), 0.18, 0.02, 'X', 28)
-            lights.append(dict(type='POINT', loc=V((side * (BX + 0.35), y, 3.55)), energy=6,
+                d.cyl((side * (BX + 0.06), y + 0.22 * cos(a), 3.7 + 0.22 * sin(a)), 0.016, 0.03, 'X', 6)
+            P(U, 'warm').cyl((side * (BX + 0.03), y, 3.7), 0.2, 0.02, 'X', 28)
+            lights.append(dict(type='POINT', loc=V((side * (BX + 0.35), y, 3.7)), energy=6,
                                color=(1, 0.55, 0.25), size=0.15))
-        louvers(d, side * BX, -6.6, -5.9, 2.0, 2.8, side, 7)
-    # side deck items: right = long water/fuel tank; left = jerrycan rack + railings
+        louvers(d, side * BX, Y(0.05), Y(0.05) + 0.7, 2.0, 2.8, side, 7)
+        if side > 0:
+            louvers(d, side * BX, Y(0.84), Y(0.84) + 0.9, 2.0, 2.8, side, 7)
+    # side decks: right = long water/fuel tank; left = jerrycan rack; railings both sides
     tk = P(U, 'paint2', 0.02)
-    tk.cyl((2.3, -3.0, DECK_TOP + 0.3), 0.27, 3.2, 'Y', 32)
-    for y in (-4.6, -1.4):
-        tk.sphere((2.3, y, DECK_TOP + 0.3), 0.27, (1, 0.3, 1), 24, 12)
-    for y in (-4.0, -2.0):
-        d.torus((2.3, y, DECK_TOP + 0.3), 0.285, 0.02, 'Y', 32, 6)
-    railing(d, [(-2.52, -6.9, DECK_TOP), (-2.52, -0.95, DECK_TOP)], h=0.95)
-    railing(d, [(2.52, -6.9, DECK_TOP), (2.52, -0.95, DECK_TOP)], h=0.95)
+    tx = BX + 0.3
+    tk.cyl((tx, Y(0.55), DECK_TOP + 0.3), 0.24, 3.6, 'Y', 32)
+    for y in (Y(0.55) - 1.8, Y(0.55) + 1.8):
+        tk.sphere((tx, y, DECK_TOP + 0.3), 0.24, (1, 0.3, 1), 24, 12)
+    for y in (Y(0.55) - 1.1, Y(0.55) + 1.1):
+        d.torus((tx, y, DECK_TOP + 0.3), 0.255, 0.02, 'Y', 32, 6)
+    for side in (-1, 1):
+        railing(d, [(side * (DXR - 0.08), BY0 + 0.15, DECK_TOP), (side * (DXR - 0.08), BY1 + 0.05, DECK_TOP)], h=0.95)
     jc = P(U, 'paint2', 0.008)
-    for i in range(4):
-        y = -6.6 + i * 0.4
-        jc.box((-2.3, y, DECK_TOP + 0.36), (0.36, 0.17, 0.5))
-        jc.box((-2.3, y, DECK_TOP + 0.64), (0.12, 0.08, 0.06))
-        d.cyl((-2.3, y + 0.05, DECK_TOP + 0.64), 0.025, 0.06, 'Z', 8)
-    d.box_mm((-2.52, -6.85, DECK_TOP), (-2.08, -5.05, DECK_TOP + 0.04))
-    # front face: gangway door + ladder
-    d.box_mm((-0.7, BY1, 1.72), (0.7, BY1 + 0.04, 3.4))
+    for i in range(6):
+        y = Y(0.08) + i * 0.4
+        jc.box((-tx, y, DECK_TOP + 0.36), (0.36, 0.17, 0.5))
+        jc.box((-tx, y, DECK_TOP + 0.64), (0.12, 0.08, 0.06))
+        d.cyl((-tx, y + 0.05, DECK_TOP + 0.64), 0.025, 0.06, 'Z', 8)
+    # front face: gangway door (1.3 x 2.1 m) + spare track links + toolbox
+    d.box_mm((-0.75, BY1, 1.72), (0.75, BY1 + 0.04, 3.9))
+    for i in range(5):
+        d.box((1.55, BY1 + 0.04, 2.0 + i * 0.17), (0.9, 0.05, 0.15))
+    pa.box((-1.55, BY1 + 0.2, 2.1), (0.9, 0.4, 0.6))
     # rear hatch (1.2 x 2.0, game layout) with frame, hinges, wheel lock, porthole
     hy = BY0
     d.box_mm((-0.72, hy - 0.06, DECK_TOP + 0.02), (0.72, hy, DECK_TOP + 2.12))
@@ -791,44 +814,49 @@ def build(coll_, dressing=True):
     d.torus((0, hy - 0.11, DECK_TOP + 1.55), 0.16, 0.03, 'Y', 28, 8)
     P(U, 'warm').cyl((0, hy - 0.1, DECK_TOP + 1.55), 0.15, 0.02, 'Y', 28)
     # rear platform & steps down to the snow
-    d.box_mm((-1.0, -7.75, DECK_Z), (1.0, -7.05, DECK_TOP))
+    d.box_mm((-1.0, hy - 0.7, DECK_Z), (1.0, hy, DECK_TOP))
     g = P(U, 'dark', 0.004)
-    for z, y in ((1.15, -7.95), (0.75, -8.1), (0.38, -8.25)):
+    for z, dy in ((1.15, 0.9), (0.75, 1.05), (0.38, 1.2)):
+        y = hy - dy
         g.box_mm((-0.55, y - 0.18, z - 0.03), (0.55, y + 0.18, z))
         for side in (-1, 1):
             d.box((side * 0.6, y, z + 0.2), (0.04, 0.4, 0.45))
-    railing(d, [(-1.0, -7.7, DECK_TOP), (-1.0, -7.1, DECK_TOP)], h=1.0, post_every=0.6)
-    railing(d, [(1.0, -7.7, DECK_TOP), (1.0, -7.1, DECK_TOP)], h=1.0, post_every=0.6)
-    ladder(d, (1.45, -7.12, DECK_TOP + 0.1), (1.45, -7.12, BZ + 0.6), 0.45, normal=(0, -1, 0))
-    # tail lights, rear work lamp
+    railing(d, [(-1.0, hy - 0.65, DECK_TOP), (-1.0, hy - 0.05, DECK_TOP)], h=1.0, post_every=0.6)
+    railing(d, [(1.0, hy - 0.65, DECK_TOP), (1.0, hy - 0.05, DECK_TOP)], h=1.0, post_every=0.6)
+    ladder(d, (1.55, hy - 0.07, DECK_TOP + 0.1), (1.55, hy - 0.07, BZ + 0.6), 0.45, normal=(0, -1, 0))
+    # tail lights, rear work lamps
     for side in (-1, 1):
-        d.box((side * 1.6, -7.08, 2.2), (0.42, 0.08, 0.2))
-        P(U, 'red').box((side * 1.6, -7.13, 2.2), (0.38, 0.02, 0.14))
-        lights.append(dict(type='POINT', loc=V((side * 1.6, -7.3, 2.2)), energy=8, color=(1, 0.05, 0.02), size=0.1))
-        lamp(P, U, mats, (side * 1.4, -7.12, 4.3), (side * 0.2, -1, -0.35), 0.1, 0.14, lights=lights,
+        d.box((side * 1.75, hy - 0.03, 2.2), (0.42, 0.08, 0.2))
+        P(U, 'red').box((side * 1.75, hy - 0.08, 2.2), (0.38, 0.02, 0.14))
+        lights.append(dict(type='POINT', loc=V((side * 1.75, hy - 0.25, 2.2)), energy=8, color=(1, 0.05, 0.02), size=0.1))
+        lamp(P, U, mats, (side * 1.2, hy - 0.07, BZ - 0.3), (side * 0.2, -1, -0.35), 0.1, 0.14, lights=lights,
              energy=400, spot=55)
-    # roof: rails, stove chimney, crates, tarp cargo, antenna mast, beacon, rear searchlight, roof hatch
+    # roof: rails, roof hatch, stove chimney, crates, tarp cargo, antenna, beacons, rear searchlight
     rz = BZ
-    railing(d, [(-1.85, -6.9, rz), (1.85, -6.9, rz), (1.85, -0.95, rz), (-1.85, -0.95, rz)], h=0.55, closed=True)
-    p.box_mm((-0.55, -2.4, rz), (0.55, -1.4, rz + 0.12))
-    d.cyl((0, -1.9, rz + 0.16), 0.08, 0.08, 'Z', 12)
-    stacks.append(exhaust_stack(P, U, (-1.2, -1.6, rz), rz + 1.35, 0.11, (0.15, 0.8), (0, -1)))
-    stacks.append(exhaust_stack(P, U, (1.1, -5.6, rz), rz + 0.95, 0.09, (0.1, 0.5), (0, -1)))
+    rx = BX - 0.2
+    railing(d, [(-rx, BY0 + 0.15, rz), (rx, BY0 + 0.15, rz), (rx, BY1 - 0.15, rz), (-rx, BY1 - 0.15, rz)],
+            h=0.55, closed=True)
+    p.box_mm((-0.6, Y(0.86), rz - 0.02), (0.6, Y(0.86) + 1.0, rz + 0.12))
+    d.cyl((0, Y(0.86) + 0.5, rz + 0.16), 0.08, 0.08, 'Z', 12)
+    stacks.append(exhaust_stack(P, U, (-1.3, Y(0.9), rz), rz + 1.35, 0.11, (0.15, 0.8), (0, -1)))
+    stacks.append(exhaust_stack(P, U, (1.25, Y(0.25), rz), rz + 0.95, 0.09, (0.1, 0.5), (0, -1)))
     cr = P(U, 'paint2', 0.015)
-    for (x, y, sx, sy, sz) in ((-1.0, -6.1, 1.0, 0.9, 0.55), (-1.05, -5.05, 0.9, 0.8, 0.45), (0.8, -3.6, 1.2, 1.0, 0.5)):
+    for (x, t, sx, sy, sz) in ((-1.1, 0.12, 1.0, 0.9, 0.55), (-1.15, 0.24, 0.9, 0.8, 0.45),
+                               (0.9, 0.5, 1.2, 1.0, 0.5), (0.95, 0.63, 1.0, 0.9, 0.4)):
+        y = Y(t)
         cr.box((x, y, rz + sz / 2), (sx, sy, sz))
         for e in (-0.3, 0.3):
             d.box((x, y + e * sy, rz + sz / 2), (sx + 0.02, 0.05, sz + 0.02))
     tarp = Part('Rear_Tarp', mats['canvas'], 0.02, coll_=coll_, recalc=False)
-    tv = []
-    tf = []
-    nxx, nyy = 16, 20
+    tv, tf = [], []
+    nxx, nyy = 16, 24
+    ty0, tlen = Y(0.36), 2.8
     for j in range(nyy + 1):
         for i in range(nxx + 1):
-            u, v = i / nxx, j / nyy
-            x = -1.6 + 1.3 * u
-            y = -4.7 + 2.3 * v
-            bump = sin(u * pi) * sin(v * pi)
+            u, v_ = i / nxx, j / nyy
+            x = -1.7 + 1.4 * u
+            y = ty0 + tlen * v_
+            bump = sin(u * pi) * sin(v_ * pi)
             z = rz + 0.05 + 0.7 * bump ** 0.5 + noise.noise(V((x * 3, y * 3, 0.0))) * 0.05 * bump
             tv.append((x, y, z))
     for j in range(nyy):
@@ -836,39 +864,35 @@ def build(coll_, dressing=True):
             a = j * (nxx + 1) + i
             tf.append((a, a + 1, a + nxx + 2, a + nxx + 1))
     tarp.raw(tv, tf)
-    tarp_ob = tarp.done()
-    misc.append(tarp_ob)
-    for v in (0.3, 0.7):
-        yy = -4.7 + 2.3 * v
-        d.tube((-1.6, yy, rz + 0.05), (-0.95, yy, rz + 0.78), 0.015, 6)
-        d.tube((-0.95, yy, rz + 0.78), (-0.3, yy, rz + 0.05), 0.015, 6)
+    misc.append(tarp.done())
+    for v_ in (0.25, 0.5, 0.75):
+        yy = ty0 + tlen * v_
+        d.tube((-1.7, yy, rz + 0.05), (-1.0, yy, rz + 0.78), 0.015, 6)
+        d.tube((-1.0, yy, rz + 0.78), (-0.3, yy, rz + 0.05), 0.015, 6)
     # antenna mast & radio dish
-    d.cyl((1.4, -2.0, rz + 0.9), 0.05, 1.8, 'Z', 12)
-    d.cyl((1.4, -2.0, rz + 2.6), 0.01, 1.6, 'Z', 6, 0.004)
-    d.sphere((1.4, -1.85, rz + 1.6), 0.3, (1, 0.35, 1), 24, 10, rot('X', 70))
-    # beacons & rear searchlight
-    for (x, y) in ((-1.6, -1.1), (1.6, -6.7)):
+    ay = Y(0.78)
+    d.cyl((1.5, ay, rz + 0.9), 0.05, 1.8, 'Z', 12)
+    d.cyl((1.5, ay, rz + 2.6), 0.01, 1.6, 'Z', 6, 0.004)
+    d.sphere((1.5, ay + 0.15, rz + 1.6), 0.3, (1, 0.35, 1), 24, 10, rot('X', 70))
+    for (x, y) in ((-rx + 0.2, BY1 - 0.35), (rx - 0.2, BY0 + 0.4)):
         d.cyl((x, y, rz + 0.06), 0.1, 0.12, 'Z', 20)
         P(U, 'amber').cyl((x, y, rz + 0.22), 0.085, 0.2, 'Z', 20, 0.07)
         lights.append(dict(type='POINT', loc=V((x, y, rz + 0.25)), energy=35, color=(1, 0.45, 0.05), size=0.08))
-    lamp(P, U, mats, (0.3, -6.6, rz + 0.55), (0.2, -1, -0.25), 0.17, 0.3, big=True, lights=lights, energy=2500,
+    lamp(P, U, mats, (0.3, BY0 + 0.45, rz + 0.55), (0.2, -1, -0.25), 0.17, 0.3, big=True, lights=lights, energy=2500,
          spot=14, cage=False)
-    d.cyl((0.3, -6.6, rz + 0.2), 0.06, 0.4, 'Z', 12)
-    # front of rear module: tool box & spare track links
-    for i in range(5):
-        d.box((1.2, -0.76, 2.0 + i * 0.17), (0.9, 0.05, 0.15))
+    d.cyl((0.3, BY0 + 0.45, rz + 0.2), 0.06, 0.4, 'Z', 12)
 
     # ===================== stencil text
     st = []
     st.append(text_mesh('КВ-4', coll_, mats['decal'], (-CAB['x'] - 0.014, 4.87, 2.25), (90, 0, -90), 0.32))
     st.append(text_mesh('КВ-4', coll_, mats['decal'], (CAB['x'] + 0.014, 4.87, 2.25), (90, 0, 90), 0.32))
-    st.append(text_mesh('МАМОНТ', coll_, mats['decal'], (-BX - 0.015, -4.4, 2.45), (90, 0, -90), 0.42))
-    st.append(text_mesh('МАМОНТ', coll_, mats['decal'], (BX + 0.015, -4.4, 2.45), (90, 0, 90), 0.42))
+    st.append(text_mesh('МАМОНТ', coll_, mats['decal'], (-BX - 0.015, Y(0.4), 2.5), (90, 0, -90), 0.5))
+    st.append(text_mesh('МАМОНТ', coll_, mats['decal'], (BX + 0.015, Y(0.4), 2.5), (90, 0, 90), 0.5))
     st.append(text_mesh('Б-07', coll_, mats['decal'], (0, 8.03, 1.78), (90, 0, 180), 0.16))
 
     # ===================== snow & ice on the machine
     sn = P('Front', 'snow')
-    snow_cap(sn, -2.05, 2.05, 4.25, 6.85, CAB['z1'] + 0.08, 0.16, seed=1.0)
+    snow_cap(sn, -1.95, 1.95, 4.3, 6.8, CAB['z1'] + 0.06, 0.16, seed=1.0)
     snow_cap(sn, -1.8, 1.8, 1.4, 4.1, EZ + 0.02, 0.1, seed=2.0)
     snow_cap(sn, -1.6, 1.6, 6.98, 7.9, 2.95, 0.07, seed=8.0)
     snow_cap(sn, -2.0, 2.0, 7.8, 8.12, 1.61, 0.05, seed=9.0, edge=0.1)
@@ -878,9 +902,9 @@ def build(coll_, dressing=True):
         snow_cap(sn, min(side * 1.9, side * 2.6), max(side * 1.9, side * 2.6), 1.3, 3.75, DECK_TOP, 0.1,
                  seed=4.0 + side, edge=0.15)
     sr = P('Rear', 'snow')
-    snow_cap(sr, -1.95, 1.95, -7.0, -0.85, BZ + 0.01, 0.2, seed=5.0, edge=0.35)
+    snow_cap(sr, -BX + 0.15, BX - 0.15, BY0 + 0.15, BY1 - 0.15, BZ - 0.005, 0.22, seed=5.0, edge=0.4)
     for side in (-1, 1):
-        snow_cap(sr, min(side * 2.0, side * 2.62), max(side * 2.0, side * 2.62), -7.3, -0.5, DECK_TOP, 0.1,
+        snow_cap(sr, min(side * BX, side * DXR), max(side * BX, side * DXR), BY0 - 0.1, BY1 + 0.15, DECK_TOP, 0.1,
                  seed=6.0 + side, edge=0.12)
     # snow piled up inside the blade's moldboard (scene dressing, not part of the game asset)
     bs = P('Front', 'snow') if dressing else Part('discard', None)
@@ -916,9 +940,11 @@ def build(coll_, dressing=True):
     icicles(ic, (-3.1, 9.25, 1.78), (3.1, 9.25, 1.78), seed=7, max_len=0.2)
     ir = P('Rear', 'ice')
     for side in (-1, 1):
-        icicles(ir, (side * 2.68, -7.2, DECK_Z - 0.06), (side * 2.68, -0.6, DECK_Z - 0.06), seed=12 + side, max_len=0.35)
-        icicles(ir, (side * 2.06, -7.0, BZ - 0.05), (side * 2.06, -0.85, BZ - 0.05), seed=14 + side, max_len=0.3)
-    icicles(ir, (-1.9, -7.11, BZ - 0.05), (1.9, -7.11, BZ - 0.05), seed=17, max_len=0.3)
+        icicles(ir, (side * (DXR + 0.06), BY0 - 0.2, DECK_Z - 0.06), (side * (DXR + 0.06), BY1 + 0.15, DECK_Z - 0.06),
+                seed=12 + side, max_len=0.35)
+        icicles(ir, (side * (BX + 0.02), BY0 + 0.3, BZ - 0.22), (side * (BX + 0.02), BY1 - 0.3, BZ - 0.22),
+                seed=14 + side, max_len=0.3)
+    icicles(ir, (-1.9, BY0 - 0.02, BZ - 0.22), (1.9, BY0 - 0.02, BZ - 0.22), seed=17, max_len=0.3)
 
     # interior glow (warm) so the cab windows read as occupied
     lights.append(dict(type='POINT', loc=V((0, 5.6, 3.5)), energy=150, color=(1, 0.6, 0.3), size=0.4))

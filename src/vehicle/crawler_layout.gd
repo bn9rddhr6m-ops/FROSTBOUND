@@ -117,3 +117,19 @@ static func fuel_gauge_point(hull: Vector3) -> Vector3:
 
 static func thermometer_point(hull: Vector3) -> Vector3:
 	return Vector3(-1.4, floor_top(hull) + 0.9 + 0.12, -hull.z * 0.5 + WALL + 0.3)
+
+
+## Tie-down slots on the cabin floor along the right wall.
+const CARGO_SLOT_COUNT: int = 4
+
+
+static func cargo_slot_box(hull: Vector3, index: int) -> AABB:
+	var hx: float = hull.x * 0.5
+	var z: float = -2.6 + 1.4 * float(index)
+	return AABB(Vector3(hx - WALL - 1.3, floor_top(hull), z - 0.6), Vector3(1.3, 0.05, 1.2))
+
+
+## Fuel filler pipe on the rear wall, left of the hatch (crawler-local).
+static func fuel_filler_box(hull: Vector3) -> AABB:
+	var x: float = -DOOR_WIDTH * 0.5 - 0.7
+	return AABB(Vector3(x, floor_top(hull) + 0.8, hull.z * 0.5 - WALL - 0.25), Vector3(0.4, 0.4, 0.25))

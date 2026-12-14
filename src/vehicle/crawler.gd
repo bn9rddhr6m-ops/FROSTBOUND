@@ -49,6 +49,8 @@ var engine_running: bool = true
 var drive_multiplier: float = 1.0
 ## Fuel, generator, heat. Attached by whoever builds the match (see main.gd); may be null.
 var systems: VehicleSystems
+## Physical cargo of the match (CargoManager sets this); may be null.
+var cargo: CargoManager
 ## Host only: how many times the horn sounded (tests).
 var stat_horns: int = 0
 

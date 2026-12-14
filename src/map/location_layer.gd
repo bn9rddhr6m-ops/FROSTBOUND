@@ -4,8 +4,9 @@ extends Node3D
 ## Rebuilt on every peer whenever RunDirector produces a new plan, so the
 ## same seed gives the same places and the same loot everywhere.
 ##
-## Until physical cargo exists (M3), loot is shown as labelled placeholder
-## boxes and kept in `manifest` for the cargo system to spawn from.
+## Loot is kept in `manifest`; the host spawns real cargo from it (see
+## main.gd, CargoManager). Without a cargo system, `placeholder_loot` shows
+## labelled boxes instead.
 
 ## Fallback when a location has no scene yet.
 const PLACEHOLDER_SIZE: Vector3 = Vector3(14.0, 7.0, 10.0)
@@ -16,6 +17,8 @@ var region: RegionData
 var terrain: RegionWorld
 ## slot id -> Array of {"spot": NodePath, "zone": int, "cargo": StringName}
 var manifest: Dictionary[StringName, Array] = {}
+## Show visual-only boxes for loot (when nothing spawns real cargo).
+var placeholder_loot: bool = true
 var stat_spots: int = 0
 var stat_filled: int = 0
 
@@ -96,6 +99,7 @@ func _lay_loot(location: Node3D, poi: PoiData, state: DataTypes.PoiState, run_se
 		result.append({"spot": location.get_path_to(spots[i]), "zone": zones[i], "cargo": items[i]})
 		if items[i] != &"":
 			stat_filled += 1
+		if items[i] != &"" and placeholder_loot:
 			var cargo: CargoData = ContentLibrary.cargo(items[i])
 			var size: Vector3 = cargo.size if cargo != null else Vector3.ONE * 0.5
 			var crate: Node3D = _box(size, Color(0.75, 0.45, 0.15))
@@ -108,6 +112,15 @@ func _lay_loot(location: Node3D, poi: PoiData, state: DataTypes.PoiState, run_se
 			crate.add_child(tag)
 			spots[i].add_child(crate)
 	return result
+
+
+## Global pose of a manifest entry's spot (for spawning its cargo).
+func spot_transform(slot_id: StringName, entry: Dictionary) -> Transform3D:
+	var location := get_node_or_null(String(slot_id)) as Node3D
+	if location == null:
+		return Transform3D.IDENTITY
+	var spot := location.get_node_or_null(entry["spot"]) as Node3D
+	return spot.global_transform if spot != null else location.global_transform
 
 
 ## Visual-only box (loot placeholders and fallback buildings have no collision

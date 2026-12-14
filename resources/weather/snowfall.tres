@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeatherData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_4abs2"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="2_q286n"]
+
+[sub_resource type="Resource" id="Resource_c4oey"]
+script = ExtResource("1_4abs2")
+stat = 12
+op = 1
+value = 0.5
+
+[resource]
+script = ExtResource("2_q286n")
+modifiers = Array[ExtResource("1_4abs2")]([SubResource("Resource_c4oey")])
+wind = 0.3
+id = &"snowfall"
+display_name = "Снігопад"
+description = "Густий сніг, видимість падає."

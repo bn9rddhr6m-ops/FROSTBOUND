@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="SectorData" format=3]
+
+[ext_resource type="Script" path="res://src/data/sectors/loot_entry.gd" id="1_f640v"]
+[ext_resource type="Resource" path="res://resources/cargo/anomaly_core.tres" id="2_n5b85"]
+[ext_resource type="Resource" path="res://resources/cargo/scrap_crate.tres" id="3_oshcd"]
+[ext_resource type="Script" path="res://src/data/sectors/sector_data.gd" id="4_a5rjt"]
+[ext_resource type="Script" path="res://src/data/sectors/threat_spawn.gd" id="5_ung0t"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="6_gstkw"]
+[ext_resource type="Resource" path="res://resources/weather/ice_fog.tres" id="7_345ti"]
+[ext_resource type="Resource" path="res://resources/weather/blizzard.tres" id="8_ef2rq"]
+
+[sub_resource type="Resource" id="Resource_x0414"]
+script = ExtResource("1_f640v")
+cargo = ExtResource("2_n5b85")
+min_count = 0
+
+[sub_resource type="Resource" id="Resource_hln2t"]
+script = ExtResource("1_f640v")
+cargo = ExtResource("3_oshcd")
+weight = 2.0
+max_count = 2
+
+[sub_resource type="Resource" id="Resource_hnwx3"]
+script = ExtResource("5_ung0t")
+threat = 1
+max_active = 3
+
+[sub_resource type="Resource" id="Resource_segjc"]
+script = ExtResource("5_ung0t")
+threat = 2
+
+[resource]
+script = ExtResource("4_a5rjt")
+region = 2
+kind = 3
+difficulty = 6
+base_temperature_c = -40.0
+base_visibility_m = 150.0
+weather_pool = Array[ExtResource("6_gstkw")]([ExtResource("7_345ti"), ExtResource("8_ef2rq")])
+threats = Array[ExtResource("5_ung0t")]([SubResource("Resource_hnwx3"), SubResource("Resource_segjc")])
+loot = Array[ExtResource("1_f640v")]([SubResource("Resource_x0414"), SubResource("Resource_hln2t")])
+id = &"shard_sea_crevasse_field"
+display_name = "Поле тріщин"
+description = "Розколотий лід, під яким щось рухається. Без ехолота не їхати."

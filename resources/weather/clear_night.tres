@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeatherData" format=3]
+
+[ext_resource type="Script" path="res://src/data/common/stat_modifier.gd" id="1_t1i7c"]
+[ext_resource type="Script" path="res://src/data/weather/weather_data.gd" id="2_klrjt"]
+
+[sub_resource type="Resource" id="Resource_0n3lg"]
+script = ExtResource("1_t1i7c")
+stat = 13
+value = -8.0
+
+[resource]
+script = ExtResource("2_klrjt")
+modifiers = Array[ExtResource("1_t1i7c")]([SubResource("Resource_0n3lg")])
+wind = 0.1
+id = &"clear_night"
+display_name = "Ясна ніч"
+description = "Зорі, тиша, лютий мороз."

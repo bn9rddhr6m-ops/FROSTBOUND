@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="CargoData" format=3]
+
+[ext_resource type="Script" path="res://src/data/cargo/cargo_handling.gd" id="1_0u0ar"]
+[ext_resource type="Script" path="res://src/data/cargo/cargo_data.gd" id="2_mr1kh"]
+[ext_resource type="Script" path="res://src/data/common/cost.gd" id="3_opums"]
+
+[sub_resource type="Resource" id="Resource_dk7ha"]
+script = ExtResource("1_0u0ar")
+volatile = true
+
+[sub_resource type="Resource" id="Resource_wfml8"]
+script = ExtResource("3_opums")
+guild_credits = 20
+
+[resource]
+script = ExtResource("2_mr1kh")
+mass_kg = 3.0
+size = Vector3(0.4, 0.15, 0.25)
+value = SubResource("Resource_wfml8")
+handling = SubResource("Resource_dk7ha")
+id = &"flare_box"
+display_name = "Ящик фальшфеєрів"
+description = "6 фальшфеєрів. Не кидати біля пічки."

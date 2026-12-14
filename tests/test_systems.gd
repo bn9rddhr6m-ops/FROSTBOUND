@@ -17,6 +17,7 @@ func _init() -> void:
 	_check_cabin()
 	_check_body()
 	_check_articulation()
+	_check_sounds()
 	if _errors.is_empty():
 		print("OK")
 		quit(0)
@@ -120,3 +121,13 @@ func _check_articulation() -> void:
 	_expect(joint.rear_transform(pivot) * pivot == pivot, "the hitch itself does not move")
 	var tail: Vector3 = joint.rear_transform(pivot) * (pivot + Vector3(0.0, 0.0, 9.0))
 	_expect(tail.x > 0.5, "positive yaw puts the rear end to the right: %s" % tail)
+
+
+## Synthesized sounds build and loop where they should (nothing to license).
+func _check_sounds() -> void:
+	for pair: Array in [["horn", ProceduralSounds.horn(), false], ["wind", ProceduralSounds.wind_loop(), true],
+			["diesel", ProceduralSounds.diesel_loop(), true], ["stove", ProceduralSounds.stove_loop(), true],
+			["relay", ProceduralSounds.relay_click(), false], ["whine", ProceduralSounds.eater_whine(), true]]:
+		var stream: AudioStreamWAV = pair[1]
+		_expect(stream.data.size() > 1000, "sound %s is empty" % pair[0])
+		_expect((stream.loop_mode == AudioStreamWAV.LOOP_FORWARD) == pair[2], "sound %s loop mode" % pair[0])

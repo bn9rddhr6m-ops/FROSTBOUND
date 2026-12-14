@@ -24,7 +24,7 @@ func setup(p_session: GameSession) -> void:
 	_result.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_result.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result.add_theme_font_size_override(&"font_size", 30)
+	_result.add_theme_font_size_override(&"font_size", 24)
 	add_child(_result)
 
 
@@ -43,10 +43,11 @@ func _process(_delta: float) -> void:
 			_result.text = ""
 		GameSession.Phase.RESULT:
 			_top.text = ""
-			_result.text = "%s\n%s\nЧас: %s%s" % [
+			_result.text = "%s\n%s\nЧас: %s\n%s%s" % [
 				"ЕВАКУАЦІЯ" if session.victory else "ПОРАЗКА",
 				session.result_reason,
 				_clock(int(session.match_time)),
+				session.result_details,
 				"\n\nEnter — нова гра" if host else "\n\nЧекаємо на хоста",
 			]
 

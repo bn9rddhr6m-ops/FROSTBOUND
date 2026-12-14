@@ -65,6 +65,42 @@ const FLAT: Dictionary = {
 	"night_glass": [Color(0.03, 0.05, 0.08), 0.05, 0.3],
 }
 
+## How each material slot of a modelled building looks (station_surface
+## shader): base = a SURFACES or FLAT key; edge = paint wear on edges; grime;
+## snow = settles on exposed tops; tint multiplies the scan; normal = depth.
+const LOOK: Dictionary = {
+	"painted_metal": {"base": "painted_metal", "edge": 0.6, "grime": 0.5, "snow": 1.0},
+	"concrete": {"base": "concrete", "edge": 0.25, "edge_color": Color(0.7, 0.68, 0.64), "edge_metallic": 0.0, "edge_roughness": 0.9, "grime": 0.5, "snow": 1.0},
+	"dark_steel": {"base": "dark_steel", "edge": 0.5, "grime": 0.3, "snow": 1.0},
+	"steel": {"base": "steel", "edge": 0.0, "grime": 0.4, "snow": 1.0},
+	"floor_boards": {"base": "floor_boards", "edge": 0.3, "edge_color": Color(0.45, 0.36, 0.26), "edge_metallic": 0.0, "edge_roughness": 0.8, "grime": 0.45},
+	"red_panel": {"base": "red_panel", "edge": 0.55, "grime": 0.35, "snow": 1.0},
+	"wall_paint": {"base": "wall_paint", "edge": 0.35, "edge_color": Color(0.6, 0.58, 0.52), "edge_metallic": 0.0, "edge_roughness": 0.9, "grime": 0.35},
+	"plaster": {"base": "plaster", "edge": 0.3, "edge_color": Color(0.62, 0.58, 0.5), "edge_metallic": 0.0, "edge_roughness": 0.9, "grime": 0.3},
+	"dark_paint": {"base": "dark_paint", "edge": 0.5, "grime": 0.3},
+	"white_trim": {"base": "white_trim", "edge": 0.45, "grime": 0.45, "snow": 1.0},
+	"flashing": {"base": "corrugated", "normal": 0.25, "uv": 0.8, "edge": 0.2, "grime": 0.45, "snow": 1.0, "tint": Color(0.8, 0.82, 0.84)},
+	"snow": {"base": "snow"},
+	"door_steel": {"base": "painted_metal", "tint": Color(0.55, 0.7, 0.62), "edge": 0.7, "grime": 0.45, "snow": 1.0},
+	"window_frame": {"base": "white_trim", "edge": 0.5, "grime": 0.55, "snow": 1.0},
+	"curtain": {"base": "fabric", "tint": Color(1.6, 1.25, 0.9), "grime": 0.2},
+	"radiator": {"base": "door_paint", "tint": Color(1.25, 1.2, 1.1), "edge": 0.6, "grime": 0.5},
+	"roof_sheet": {"base": "corrugated", "normal": 0.35, "tint": Color(0.75, 0.75, 0.78), "edge": 0.3, "grime": 0.6, "snow": 1.0},
+	"roof_under": {"base": "dark_steel", "grime": 0.5},
+	"soot": {"base": "black", "grime": 0.0},
+	"door_paint": {"base": "door_paint", "edge": 0.6, "grime": 0.5},
+	"tiles": {"base": "tiles", "grime": 0.35},
+	"linoleum_brown": {"base": "linoleum_brown", "grime": 0.4},
+	"linoleum": {"base": "linoleum", "grime": 0.4},
+	"ceiling": {"base": "ceiling", "grime": 0.25},
+	"cable": {"base": "cable"},
+	"switch": {"base": "paper", "tint": Color(0.95, 0.9, 0.8), "grime": 0.5},
+	"grate": {"base": "grate", "grime": 0.3, "snow": 1.0},
+	"green_metal": {"base": "green_metal", "edge": 0.4, "grime": 0.4, "snow": 1.0},
+	"red": {"base": "red", "edge": 0.5, "grime": 0.3},
+}
+const SURFACE_SHADER: Shader = preload("res://src/world/shaders/station_surface.gdshader")
+
 var root: Node3D
 var body: StaticBody3D
 ## Ground height (local y) at a local x/z; the station sits on uneven snow.
@@ -140,6 +176,85 @@ func emissive(key: String, color: Color, energy: float) -> Material:
 	m.emission_enabled = true
 	m.emission = color
 	m.emission_energy_multiplier = energy
+	_materials[key] = m
+	return m
+
+
+## A building modelled in Blender (tools/blender/station): placed at the
+## station origin, its material slots dressed by LOOK, its '-colonly' meshes
+## moved onto the station's collision layer.
+func model(path: String, masks_path: String) -> Node3D:
+	var node: Node3D = (load(path) as PackedScene).instantiate()
+	var masks: Texture2D = load(masks_path)
+	root.add_child(node)
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for i: int in mi.mesh.get_surface_count():
+			var src: Material = mi.mesh.surface_get_material(i)
+			var slot: String = src.resource_name if src else ""
+			mi.set_surface_override_material(i, look(slot, masks))
+	for sb: StaticBody3D in node.find_children("*", "StaticBody3D", true, false):
+		sb.collision_layer = body.collision_layer
+		sb.collision_mask = 0
+	return node
+
+
+func look(slot: String, masks: Texture2D) -> Material:
+	var key: String = "look:%s:%d" % [slot, masks.get_instance_id()]
+	if _materials.has(key):
+		return _materials[key]
+	var m: Material
+	match slot:
+		"glass":
+			var g := StandardMaterial3D.new()
+			g.albedo_color = Color(0.55, 0.62, 0.66, 0.16)
+			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.roughness = 0.04
+			g.metallic_specular = 0.8
+			m = g
+		"frost":
+			var fr := StandardMaterial3D.new()
+			fr.albedo_color = Color(0.85, 0.9, 0.96, 0.55)
+			fr.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fr.roughness = 0.5
+			m = fr
+		"ice":
+			m = mat("ice")
+		"snow":
+			m = mat("snow")
+		_:
+			var l: Dictionary = LOOK.get(slot, {"base": slot})
+			var base: String = l.get("base", slot)
+			var sm := ShaderMaterial.new()
+			sm.shader = SURFACE_SHADER
+			sm.set_shader_parameter("mask_tex", masks)
+			var tint: Color = l.get("tint", Color.WHITE)
+			if SURFACES.has(base):
+				var s: Array = SURFACES[base]
+				sm.set_shader_parameter("albedo_tex", load(TEXTURES % [s[0], s[0], "diff", s[1]]))
+				sm.set_shader_parameter("normal_tex", load(TEXTURES % [s[0], s[0], "nor_gl", s[1]]))
+				sm.set_shader_parameter("arm_tex", load(TEXTURES % [s[0], s[0], "arm", s[1]]))
+				sm.set_shader_parameter("has_arm", true)
+				sm.set_shader_parameter("uv_scale", float(l.get("uv", 1.0)) / float(s[2]))
+				tint *= s[3]
+			else:
+				var f: Array = FLAT.get(base, [Color(0.5, 0.5, 0.5), 0.6, 0.0])
+				tint *= f[0]
+				sm.set_shader_parameter("roughness", f[1])
+				sm.set_shader_parameter("metallic", f[2])
+			sm.set_shader_parameter("tint", tint)
+			sm.set_shader_parameter("normal_strength", float(l.get("normal", 1.0)))
+			sm.set_shader_parameter("edge_wear", float(l.get("edge", 0.0)))
+			sm.set_shader_parameter("grime", float(l.get("grime", 0.3)))
+			sm.set_shader_parameter("snow_cover", float(l.get("snow", 0.0)))
+			if l.has("edge_color"):
+				sm.set_shader_parameter("edge_color", l["edge_color"])
+			if l.has("edge_metallic"):
+				sm.set_shader_parameter("edge_metallic", float(l["edge_metallic"]))
+			if l.has("edge_roughness"):
+				sm.set_shader_parameter("edge_roughness", float(l["edge_roughness"]))
+			if slot == "curtain":
+				sm.render_priority = 0
+			m = sm
 	_materials[key] = m
 	return m
 

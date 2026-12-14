@@ -11,6 +11,9 @@ extends RefCounted
 ## The gallery from the garage enters the mudroom at the corridor's line.
 ## Interior walls are plaster over a painted dado; every doorway is 0.9 m.
 
+## Shell, rooms, doors and windows modelled in Blender (tools/blender/station).
+const MODEL: String = "res://assets/station/nord7_house.glb"
+const MASKS: String = "res://assets/station/nord7_house_masks.png"
 const RECT: Rect2 = Rect2(11.0, -3.0, 16.0, 11.0)
 const FLOOR: float = 1.3
 const WALL: float = 3.0
@@ -48,9 +51,12 @@ func _init(p_kit: StationKit, p_station: PolarStation) -> void:
 
 
 func build() -> void:
-	_build_shell()
-	_build_floors_and_ceiling()
-	_build_partitions()
+	if ResourceLoader.exists(MODEL):
+		kit.model(MODEL, MASKS)
+	else:
+		_build_shell()
+		_build_floors_and_ceiling()
+		_build_partitions()
 	_build_mudroom()
 	_build_corridor()
 	_build_common_room()

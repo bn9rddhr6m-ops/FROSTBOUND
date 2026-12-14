@@ -29,6 +29,8 @@ extends Node
 ##   --threat-now           host sends one Світлоїд from behind the crawler right away
 ##   --bot-navigator        local player takes the navigator seat and keeps the beam on the nearest eater
 ##   --bot-flare            local player steps outside and lights a flare when an eater comes close
+##   --bot-ram              driver floors it into a block of ice 40 m ahead (all peers build the block)
+##   --bot-repair           local player fetches the scrap crate to the workbench once the hull is dented
 ##   --weather-at=SECONDS   start the weather clock this far into the night (look tests)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
@@ -90,6 +92,8 @@ var _weather: Weather
 var _threats: ThreatDirector
 var _bot_navigator: bool = false
 var _bot_flare: bool = false
+var _bot_ram: bool = false
+var _bot_repair: bool = false
 ## CPU cost per frame, sampled after the settle time (the [perf] report line).
 var _perf_process_ms: PackedFloat32Array = PackedFloat32Array()
 var _perf_physics_ms: PackedFloat32Array = PackedFloat32Array()
@@ -335,6 +339,14 @@ func _spawn_player(data: Variant) -> Node:
 	# Each slot is its own place on the living-module floor, so players never overlap.
 	player.setup(peer_id, _crawler, CrawlerLayout.spawn_point(CRAWLER_CONFIG.hull_size, int(info["slot"])))
 	var local: bool = peer_id == multiplayer.get_unique_id()
+	if _bot_ram and local:
+		player.autopilot = Vector2(1.0, 0.0)
+		get_tree().create_timer(1.0).timeout.connect(func() -> void: _crawler.request_driver_seat.rpc_id(1))
+	if _bot_repair and local:
+		var repair := RepairBot.new()
+		repair.name = "RepairBot"
+		repair.player = player
+		add_child(repair)
 	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
 		if _bot_crawl:
@@ -438,6 +450,12 @@ func _handle_cmdline() -> void:
 			_bot_carry = arg.get_slice("=", 1).to_int()
 		elif arg == "--no-threats":
 			ThreatDirector.disabled = true
+		elif arg == "--bot-ram":
+			_bot_ram = true
+			TestRange.ram_wall = true
+		elif arg == "--bot-repair":
+			_bot_repair = true
+			TestRange.ram_wall = true
 		elif arg == "--threat-now":
 			ThreatDirector.test_rush = true
 		elif arg == "--bot-navigator":
@@ -569,6 +587,9 @@ func _report_and_quit() -> void:
 				sorted_process[sorted_process.size() / 2], sorted_process[int(sorted_process.size() * 0.99)],
 				sorted_physics[sorted_physics.size() / 2], sorted_physics[int(sorted_physics.size() * 0.99)],
 				_session.players().size()])
+		print("[hull] peer=%d integrity=%.0f impacts=%d repairs=%d drive=%.2f" % [
+			multiplayer.get_unique_id(), sys.hull_integrity, sys.hull_impacts, sys.stat_repairs,
+			sys.hull_damage.drive_factor() if sys.hull_damage != null else 1.0])
 		var w: WeatherState = _weather.current()
 		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
 			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,

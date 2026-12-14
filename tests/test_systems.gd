@@ -17,6 +17,7 @@ func _init() -> void:
 	_check_cabin()
 	_check_body()
 	_check_sounds()
+	_check_hull()
 	if _errors.is_empty():
 		print("OK")
 		quit(0)
@@ -111,3 +112,24 @@ func _check_sounds() -> void:
 		var stream: AudioStreamWAV = pair[1]
 		_expect(stream.data.size() > 1000, "sound %s is empty" % pair[0])
 		_expect((stream.loop_mode == AudioStreamWAV.LOOP_FORWARD) == pair[2], "sound %s loop mode" % pair[0])
+
+
+## Hull: braking is not a hit, ramming is; scrap mends; damage costs heat and drive.
+func _check_hull() -> void:
+	var cfg: HullConfig = load("res://resources/hull/hull_mvp.tres")
+	var hull := HullDamage.new(cfg)
+	_expect(hull.step(DT, 0.1) == 0.0, "hull: hard braking (0.1 m/s per tick) is not a hit")
+	var full_speed: float = hull.step(DT, 8.4)
+	_expect(full_speed > 30.0 and full_speed < 60.0, "hull: ramming at full speed costs 30-60%% (%.0f)" % full_speed)
+	_expect(hull.step(DT, 8.4) == 0.0, "hull: one crash counts once (cooldown)")
+	_expect(hull.drive_factor() == 1.0, "hull: drive is fine above the damage threshold")
+	for i: int in 20:
+		hull.step(1.0, 8.4)
+	_expect(hull.integrity == 0.0, "hull: integrity bottoms out at 0")
+	_expect(absf(hull.drive_factor() - cfg.drive_factor_at_zero) < 0.001, "hull: a wreck still limps")
+	_expect(hull.leak() > 0.0, "hull: cracks leak heat")
+	var cabin := CabinHeat.new(HEAT)
+	var gain: float = cabin.gain(true, 1, false)
+	_expect(cabin.equilibrium(-38.0, gain) - cabin.equilibrium(-38.0, gain - hull.leak()) > 8.0,
+			"hull: a wrecked hull makes the cabin much colder")
+	_expect(hull.repair() == cfg.repair_per_scrap, "hull: one scrap crate mends %.0f%%" % cfg.repair_per_scrap)

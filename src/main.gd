@@ -23,7 +23,10 @@ extends Node
 ##   --seed=N               host plans the first run with seed N (then N+1, N+2...)
 ##   --bot-carry=N          local player fetches N fuel cans from outside and pours them in
 ##   --bot-rescue           host freezes the first other player, carries them to the stove, thaws them
-##   --region               play on the region greybox instead of the test range (all peers)
+##   --region               region landscape plus its locations and loot (all peers)
+##   --screenshot=S:PATH    save the local view as PNG after S seconds
+##   --test-range           small flat test range instead of the region (all peers; fast tests)
+## Without --region or --test-range the game runs on the bare region landscape.
 ##   --chase-cam            view the crawler from an orbiting outside camera (showcase, videos)
 ##   --no-threats           no Світлоїди (balance tests of other systems)
 ##   --threat-now           host sends one Світлоїд from behind the crawler right away
@@ -77,7 +80,9 @@ var _bot_breaker: bool = false
 var _quit_on_result: bool = false
 var _session: GameSession
 var _run: RunDirector
-var _play_region: bool = false
+## Which world every peer builds. All peers must pass the same flag.
+enum WorldKind { LANDSCAPE, REGION, TEST_RANGE }
+var _world_kind: WorldKind = WorldKind.LANDSCAPE
 ## Where the crawler started on the region map, for the progress report.
 var _region_start: Vector3 = Vector3.ZERO
 var _bot_carry: int = 0
@@ -197,13 +202,13 @@ func _start_world() -> void:
 	var evac: Vector3 = TestRange.EVAC_POSITION
 	var region: RegionData = ContentLibrary.region_map(REGION_ID)
 	var terrain: RegionWorld = null
-	if _play_region:
+	if _world_kind != WorldKind.TEST_RANGE:
 		terrain = RegionWorld.new(region).build(_world)
 		spawn = region.entry_position + Vector3(0.0, terrain.height_at(region.entry_position) + CRAWLER_SPAWN.y, 0.0)
 		evac = region.exit_position
 		_region_start = spawn
-		print("[region] %s size=%.0fx%.0f m built in %.1f s spawn=%s exit=%s" % [
-			region.id, region.size_m.x, region.size_m.y, terrain.build_seconds, spawn.snapped(Vector3.ONE * 0.1), evac])
+		print("[region] %s %s size=%.0fx%.0f m built in %.1f s spawn=%s exit=%s" % [
+			region.id, WorldKind.keys()[_world_kind].to_lower(), region.size_m.x, region.size_m.y, terrain.build_seconds, spawn.snapped(Vector3.ONE * 0.1), evac])
 	else:
 		TestRange.build(_world)
 
@@ -269,7 +274,8 @@ func _start_world() -> void:
 	_run.name = "RunDirector"
 	_world.add_child(_run)
 	_run.setup(region, _session)
-	if terrain != null:
+	_locations = null
+	if _world_kind == WorldKind.REGION:
 		_locations = LocationLayer.new()
 		_locations.name = "Locations"
 		_locations.placeholder_loot = false
@@ -315,7 +321,7 @@ func _stock_cargo(_plan: RunState = null) -> void:
 				if _cargo.spawn(cargo_id, xf) != null:
 					spawned += 1
 		print("[cargo] spawned %d loot items" % spawned)
-	else:
+	elif _world_kind == WorldKind.TEST_RANGE:
 		for offset: Vector3 in TestRange.FUEL_CACHE:
 			var at: Vector3 = _crawler.global_transform * offset
 			at.y = 0.3
@@ -465,7 +471,9 @@ func _handle_cmdline() -> void:
 		elif arg.begins_with("--weather-at="):
 			GameSession.clock_offset = arg.get_slice("=", 1).to_float()
 		elif arg == "--region":
-			_play_region = true
+			_world_kind = WorldKind.REGION
+		elif arg == "--test-range":
+			_world_kind = WorldKind.TEST_RANGE
 		elif arg == "--quick-start":
 			_quick_start = true
 		elif arg == "--bot-breaker":
@@ -484,6 +492,13 @@ func _handle_cmdline() -> void:
 			timer.autostart = true
 			timer.timeout.connect(_trace)
 			add_child(timer)
+		elif arg.begins_with("--screenshot="):
+			# --screenshot=SECONDS:PATH saves what the local player sees.
+			var spec: String = arg.get_slice("=", 1)
+			var path: String = spec.get_slice(":", 1)
+			get_tree().create_timer(spec.get_slice(":", 0).to_float()).timeout.connect(func() -> void:
+				get_viewport().get_texture().get_image().save_png(path)
+				print("[shot] %s" % path))
 		elif arg.begins_with("--quit-after="):
 			quit_after = arg.get_slice("=", 1).to_float()
 	if action.is_valid():
@@ -551,7 +566,7 @@ func _report_and_quit() -> void:
 				sqrt(_smooth_sum_sq / float(_smooth_samples)), _smooth_max,
 				b.stat_received, b.stat_dropped_late, b.stat_extrapolated_frames, b.stat_starved_frames,
 				b.render_delay * 1000.0, b.stat_clock_snaps, b.stat_max_clock_error * 1000.0])
-		if _play_region:
+		if _world_kind != WorldKind.TEST_RANGE:
 			print("[region] peer=%d progress=%.0f m" % [multiplayer.get_unique_id(), _region_start.z - _crawler.global_position.z])
 		if _run != null and _run.plan != null:
 			print("[run] peer=%d plans=%d %s" % [multiplayer.get_unique_id(), _run.plans_built, _run.plan.describe()])

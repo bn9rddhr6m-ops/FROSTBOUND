@@ -15,6 +15,8 @@ const EXIT: StringName = &"exit"
 @export var region: DataTypes.Region = DataTypes.Region.COASTAL_SHELF
 ## Terrain3D scene of the region. Empty until it is sculpted.
 @export var terrain_scene: PackedScene
+## Baked heights and surface masks (tools/terrain/bake.sh).
+@export var terrain: RegionTerrain
 ## The new problem this region brings (design: one per region).
 @export var featured_threat: DataTypes.Threat = DataTypes.Threat.LIGHT_EATERS
 @export var slots: Array[RegionSlot] = []
@@ -134,3 +136,32 @@ func validate() -> PackedStringArray:
 func contains(point: Vector3, margin: float = 100.0) -> bool:
 	var local: Vector3 = point - center()
 	return absf(local.x) <= size_m.x * 0.5 - margin and absf(local.z) <= size_m.y * 0.5 - margin
+
+
+## Fingerprint of everything the terrain bake depends on.
+func layout_hash() -> int:
+	var parts: Array = [size_m, entry_position, outpost_position, exit_position]
+	for s: RegionSlot in slots:
+		parts.append([String(s.id), s.position])
+	for road: RegionRoad in roads:
+		parts.append([String(road.from), String(road.to), road.kind, road.waypoints])
+	return hash(var_to_str(parts))
+
+
+## Layout for the terrain baker: size, nodes and road polylines.
+func layout_dict() -> Dictionary:
+	var nodes: Dictionary = {}
+	for node: StringName in node_ids():
+		var p: Vector3 = node_position(node)
+		nodes[String(node)] = [p.x, p.z]
+	var road_list: Array = []
+	for road: RegionRoad in roads:
+		var points: Array = []
+		for p: Vector3 in road.polyline(self):
+			points.append([p.x, p.z])
+		road_list.append({"from": String(road.from), "to": String(road.to), "kind": road.kind, "points": points})
+	var c: Vector3 = center()
+	return {
+		"id": String(id), "region": region, "size": [size_m.x, size_m.y], "center": [c.x, c.z],
+		"nodes": nodes, "roads": road_list, "layout_hash": layout_hash(),
+	}

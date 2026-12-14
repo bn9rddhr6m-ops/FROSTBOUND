@@ -45,8 +45,9 @@ var _root: Node3D
 ## The living module's half of the model, bent about the hitch (Crawler.articulation).
 var _rear_body: Node3D
 var _rear_body_rest: Transform3D
-## Interior shell pieces of the living module, bent with it.
-var _interior_rear: Node3D
+## Bends with the living module (crawler-local rest coordinates inside).
+## Anything drawn in the module hangs here, see Crawler.attach_visual.
+var rear_anchor: Node3D
 
 
 func build(p_crawler: Crawler) -> void:
@@ -273,9 +274,9 @@ func _build_interior() -> void:
 	var interior := Node3D.new()
 	interior.name = "Interior"
 	_root.add_child(interior)
-	_interior_rear = Node3D.new()
-	_interior_rear.name = "InteriorRear"
-	_root.add_child(_interior_rear)
+	rear_anchor = Node3D.new()
+	rear_anchor.name = "InteriorRear"
+	_root.add_child(rear_anchor)
 	var floor_top: float = CrawlerLayout.floor_top()
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces():
 		var material: StandardMaterial3D = wall_material
@@ -283,11 +284,11 @@ func _build_interior() -> void:
 			continue  # the model's own windshield is visible from inside
 		if absf(piece.box.end.y - floor_top) < 0.01:
 			material = floor_material
-		var parent: Node3D = _interior_rear if CrawlerLayout.in_rear_section(piece.box.get_center()) else interior
+		var parent: Node3D = rear_anchor if CrawlerLayout.in_rear_section(piece.box.get_center()) else interior
 		parent.add_child(_box_mesh(piece.box, material))
 	interior.add_child(_box_mesh(CrawlerLayout.driver_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
 	interior.add_child(_box_mesh(CrawlerLayout.navigator_seat_box(), _material(Color(0.35, 0.12, 0.08), 0.9, 0.0)))
-	_interior_rear.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
+	rear_anchor.add_child(_box_mesh(CrawlerLayout.hatch_box(), _material(Color(0.55, 0.42, 0.12), 0.6, 0.7)))
 	for i: int in CrawlerLayout.cabin_light_points().size():
 		var light := OmniLight3D.new()
 		light.name = "CabinLight" if i == 0 else "CabinLight%d" % i
@@ -299,7 +300,7 @@ func _build_interior() -> void:
 		if i == 0:
 			add_child(light)
 		elif CrawlerLayout.in_rear_section(light.position):
-			_interior_rear.add_child(light)
+			rear_anchor.add_child(light)
 		else:
 			interior.add_child(light)
 
@@ -350,7 +351,7 @@ func _bend_rear() -> void:
 	var bend: Basis = crawler.articulation.basis()
 	if _rear_body != null:
 		_rear_body.transform = Transform3D(bend * _rear_body_rest.basis, _rear_body_rest.origin)
-	_interior_rear.transform = crawler.rear_section_transform()
+	rear_anchor.transform = crawler.rear_section_transform()
 
 
 func _update_belts() -> void:

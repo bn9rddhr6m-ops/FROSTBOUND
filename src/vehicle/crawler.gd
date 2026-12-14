@@ -124,6 +124,16 @@ func interior_to_world(interior_xf: Transform3D) -> Transform3D:
 	return get_global_transform_interpolated() * local
 
 
+## Adds a crawler-local visual (positioned at rest) so it bends with the
+## living module when it sits behind the hitch. Use instead of add_child for
+## anything drawn inside or on the crawler.
+func attach_visual(node: Node3D, fallback_parent: Node) -> void:
+	if visuals != null and visuals.rear_anchor != null and CrawlerLayout.in_rear_section(node.position):
+		visuals.rear_anchor.add_child(node)
+	else:
+		fallback_parent.add_child(node)
+
+
 ## Crawler-local transform of the living module: rest pose -> bent about the hitch.
 func rear_section_transform() -> Transform3D:
 	return articulation.rear_transform(CrawlerLayout.hitch_point())

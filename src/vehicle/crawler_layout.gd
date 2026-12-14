@@ -133,3 +133,16 @@ static func cargo_slot_box(hull: Vector3, index: int) -> AABB:
 static func fuel_filler_box(hull: Vector3) -> AABB:
 	var x: float = -DOOR_WIDTH * 0.5 - 0.7
 	return AABB(Vector3(x, floor_top(hull) + 0.8, hull.z * 0.5 - WALL - 0.25), Vector3(0.4, 0.4, 0.25))
+
+
+## Navigator seat, right of the driver (crawler-local). From here the
+## navigator aims the roof searchlight (SearchlightControl).
+static func navigator_seat_box(hull: Vector3) -> AABB:
+	var fl: float = floor_top(hull)
+	return AABB(Vector3(0.95, fl, -hull.z * 0.5 + 1.4), Vector3(0.9, 0.5, 0.8))
+
+
+## Searchlight turret on a short mast above the cab roof (crawler-local),
+## high enough to sweep the beam over the hull to the rear.
+static func searchlight_mount(hull: Vector3) -> Vector3:
+	return Vector3(0.0, hull.y * 0.5 + 1.4, -hull.z * 0.5 + 1.6)

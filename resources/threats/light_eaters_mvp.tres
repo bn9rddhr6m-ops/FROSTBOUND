@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ThreatConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/threats/threat_config.gd" id="1_tc"]
+
+[resource]
+script = ExtResource("1_tc")
+pressure_times = PackedFloat32Array(0, 90, 300, 540)
+max_alive = PackedInt32Array(0, 1, 2, 3)
+storm_bonus = 1
+spawn_interval = 25.0
+spawn_distance = Vector2(45, 70)
+give_up_distance = 160.0
+approach_speed = 3.6
+flee_speed = 9.0
+flee_seconds = 4.0
+banish_lit_seconds = 2.5
+player_reach = 2.5
+hull_reach = 1.5
+player_drain = 4.0
+hull_drain = 0.05
+player_bait = 10.0
+warning_distance = 24.0
+flares_per_player = 2
+flare_seconds = 30.0
+flare_radius = 10.0

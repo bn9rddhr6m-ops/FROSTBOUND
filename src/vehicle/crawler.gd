@@ -2,25 +2,36 @@ class_name Crawler
 extends RigidBody3D
 ## The KV-4 "Mammoth" tracked crawler.
 ##
-## Networking: the host simulates the physics; clients receive the transform
-## through a MultiplayerSynchronizer and smooth toward it (frozen, kinematic).
+## Networking: the host simulates the physics; clients receive timestamped
+## snapshots (pose, velocities, felt acceleration) through a
+## MultiplayerSynchronizer and play them back through a SnapshotBuffer,
+## slightly in the past, so uneven packets never show as jitter.
 ##
 ## Interior: players never stand on this moving body. They walk inside a static
 ## copy of the interior (the "interior proxy", see `interior_space`), and their
 ## avatars are drawn at `interior_to_world(...)`. This removes jitter, floor
 ## clipping and being flung out on turns, at the cost of players not feeling
-## inertia physically (that can be faked later with camera sway).
+## inertia physically. `felt_acceleration_at()` gives them back the forces a
+## crew member would feel (braking, turns, slopes, bumps), see Player.
 
 const WORLD_LAYER: int = 1 << 0
 const INTERIOR_LAYER: int = 1 << 1
 const VEHICLE_LAYER: int = 1 << 3
 ## Drive input from the driver expires after this long without updates.
 const INPUT_TIMEOUT_MSEC: int = 400
-const NET_SMOOTHING: float = 18.0
+const NET_SEND_INTERVAL: float = 1.0 / 30.0
+## Low-pass time constant for measured acceleration, s. Raycast suspension is
+## noisy tick to tick; this keeps only what a body would actually feel.
+const ACCEL_FILTER_TAU: float = 0.08
+## Extra float index of felt acceleration inside a snapshot.
+const EXTRA_FELT: int = 0
 
 const HULL_COLOR: Color = Color(0.32, 0.27, 0.22)
 const TRACK_COLOR: Color = Color(0.09, 0.09, 0.1)
 const GLASS_COLOR: Color = Color(0.6, 0.75, 0.85, 0.18)
+
+## Testing only: old behaviour (chase the newest packet) for A/B comparison.
+static var naive_smoothing: bool = false
 
 var config: CrawlerConfig
 ## Static node holding interior collision. Its global transform never changes.
@@ -30,13 +41,28 @@ var hatch: Hatch
 
 ## Replicated from the host.
 var driver_peer_id: int = 0
-var net_transform: Transform3D = Transform3D.IDENTITY
+var net_state: PackedFloat64Array = PackedFloat64Array():
+	set = _set_net_state
+## Client-side playback of host snapshots.
+var net_buffer: SnapshotBuffer = SnapshotBuffer.new()
 
 var throttle: float = 0.0
 var steer: float = 0.0
 var _last_input_msec: int = 0
 var _ray_origins: PackedVector3Array = PackedVector3Array()
 var _grounded_contacts: int = 0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+## Host simulation clock, advanced per physics tick. Stamps snapshots.
+var _sim_time: float = 0.0
+var _prev_velocity: Vector3 = Vector3.ZERO
+## Filtered centre-of-mass acceleration (world) on the host.
+var _accel: Vector3 = Vector3.ZERO
+## Current state as seen on this peer (simulated on host, replayed on clients).
+var _velocity: Vector3 = Vector3.ZERO
+var _angular_velocity: Vector3 = Vector3.ZERO
+## Specific force at the centre of mass in crawler-local frame (gravity minus
+## acceleration). At rest on flat ground: (0, -g, 0).
+var _felt: Vector3 = Vector3.ZERO
 
 
 ## Builds collision, visuals, interior proxy and sync. Call once, after both this
@@ -50,7 +76,8 @@ func build(p_config: CrawlerConfig, p_interior: Node3D) -> void:
 	collision_layer = VEHICLE_LAYER
 	collision_mask = WORLD_LAYER
 	can_sleep = false
-	net_transform = global_transform
+	net_buffer.send_interval = NET_SEND_INTERVAL
+	_felt = Vector3(0.0, -_gravity, 0.0)
 
 	_build_chassis_collision()
 	_build_visuals()
@@ -67,6 +94,11 @@ func interior_to_world(interior_xf: Transform3D) -> Transform3D:
 	return get_global_transform_interpolated() * interior_space.global_transform.affine_inverse() * interior_xf
 
 
+## Crawler velocity on this peer (world frame). Valid on clients too.
+func current_velocity() -> Vector3:
+	return _velocity
+
+
 ## Physics-step pose of a crawler-local point in the world (for gameplay, not rendering).
 func local_to_world(local_point: Vector3) -> Vector3:
 	return global_transform * local_point
@@ -78,7 +110,23 @@ func local_to_interior(local_point: Vector3) -> Vector3:
 
 
 func speed_kmh() -> float:
-	return linear_velocity.length() * 3.6
+	return _velocity.length() * 3.6
+
+
+## What a body at `local_point` (crawler-local, metres) feels, in crawler-local
+## frame, m/s^2: gravity, minus the hull's acceleration, plus centrifugal push
+## from turning. At rest on flat ground this is (0, -g, 0); hard braking adds a
+## forward component, a slope adds a downhill one.
+func felt_acceleration_at(local_point: Vector3) -> Vector3:
+	var omega: Vector3 = global_basis.inverse() * _angular_velocity
+	var r: Vector3 = local_point - center_of_mass
+	# Centripetal acceleration of that point is w x (w x r); the body feels its opposite.
+	return _felt - omega.cross(omega.cross(r))
+
+
+## Converts an interior-proxy position into crawler-local coordinates.
+func interior_to_local(interior_point: Vector3) -> Vector3:
+	return interior_space.global_transform.affine_inverse() * interior_point
 
 
 func is_grounded() -> bool:
@@ -121,10 +169,40 @@ func _physics_process(delta: float) -> void:
 		if Time.get_ticks_msec() - _last_input_msec > INPUT_TIMEOUT_MSEC:
 			throttle = 0.0
 			steer = 0.0
-		net_transform = global_transform
+		_update_host_state(delta)
+	elif naive_smoothing:
+		if not net_state.is_empty():
+			var target: Transform3D = SnapshotBuffer.transform_of(net_state)
+			global_transform = global_transform.interpolate_with(target, clampf(delta * 18.0, 0.0, 1.0))
 	else:
-		var weight: float = clampf(delta * NET_SMOOTHING, 0.0, 1.0)
-		global_transform = global_transform.interpolate_with(net_transform, weight)
+		_apply_snapshot(net_buffer.sample(delta))
+
+
+func _update_host_state(delta: float) -> void:
+	_sim_time += delta
+	_velocity = linear_velocity
+	_angular_velocity = angular_velocity
+	var raw_accel: Vector3 = (_velocity - _prev_velocity) / delta
+	_prev_velocity = _velocity
+	_accel = _accel.lerp(raw_accel, 1.0 - exp(-delta / ACCEL_FILTER_TAU))
+	_felt = global_basis.inverse() * (Vector3(0.0, -_gravity, 0.0) - _accel)
+	net_state = SnapshotBuffer.pack(_sim_time, global_transform, _velocity, _angular_velocity,
+			PackedFloat64Array([_felt.x, _felt.y, _felt.z]))
+
+
+func _apply_snapshot(s: PackedFloat64Array) -> void:
+	if s.is_empty():
+		return
+	global_transform = SnapshotBuffer.transform_of(s)
+	_velocity = SnapshotBuffer.velocity_of(s)
+	_angular_velocity = SnapshotBuffer.angular_velocity_of(s)
+	_felt = SnapshotBuffer.extra_vector_of(s, EXTRA_FELT)
+
+
+func _set_net_state(value: PackedFloat64Array) -> void:
+	net_state = value
+	if is_inside_tree() and not multiplayer.is_server():
+		net_buffer.receive(value)
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -274,7 +352,7 @@ func _build_ray_origins() -> void:
 
 func _build_synchronizer() -> void:
 	var replication := SceneReplicationConfig.new()
-	var transform_path := NodePath(".:net_transform")
+	var transform_path := NodePath(".:net_state")
 	var driver_path := NodePath(".:driver_peer_id")
 	replication.add_property(transform_path)
 	replication.property_set_replication_mode(transform_path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
@@ -283,8 +361,8 @@ func _build_synchronizer() -> void:
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "Sync"
 	sync.replication_config = replication
-	sync.replication_interval = 1.0 / 30.0
-	sync.delta_interval = 1.0 / 30.0
+	sync.replication_interval = NET_SEND_INTERVAL
+	sync.delta_interval = NET_SEND_INTERVAL
 	add_child(sync)
 
 

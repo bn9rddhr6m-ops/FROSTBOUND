@@ -5,3 +5,4 @@
 *.wav binary
 *.glb binary
 *.blend binary
+*.res binary

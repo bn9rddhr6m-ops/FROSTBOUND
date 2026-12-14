@@ -5,6 +5,7 @@
 [ext_resource type="Resource" path="res://resources/sectors/coastal_shelf/shelf_fishing_village.tres" id="3_vil"]
 [ext_resource type="Script" path="res://src/data/map/region_data.gd" id="4_region"]
 [ext_resource type="Script" path="res://src/data/map/region_slot.gd" id="5_slot"]
+[ext_resource type="Resource" path="res://resources/regions/coastal_shelf_terrain.res" id="6_terrain"]
 
 [sub_resource type="Resource" id="Road_entry_station_a"]
 script = ExtResource("1_road")
@@ -190,6 +191,7 @@ position = Vector3(2400, 0, -1500)
 
 [resource]
 script = ExtResource("4_region")
+terrain = ExtResource("6_terrain")
 entry_position = Vector3(0, 0, 5500)
 outpost_position = Vector3(0, 0, 0)
 exit_position = Vector3(0, 0, -5500)

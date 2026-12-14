@@ -60,6 +60,10 @@ func _check_map() -> PackedStringArray:
 			if RunPlanner.candidates(region.region, s.family).is_empty():
 				errors.append("region %s: no location for slot %s (%s)" % [
 					region.id, s.id, DataTypes.PoiFamily.keys()[s.family]])
+		if region.terrain == null:
+			errors.append("region %s: no baked terrain (run tools/terrain/bake.sh)" % region.id)
+		elif region.terrain.layout_hash != region.layout_hash():
+			errors.append("region %s: terrain was baked for another layout, rebake (tools/terrain/bake.sh)" % region.id)
 		var main_m: float = 0.0
 		for road: RegionRoad in region.roads:
 			if road.kind == DataTypes.RoadKind.MAIN:

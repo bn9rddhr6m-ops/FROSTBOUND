@@ -325,6 +325,8 @@ func _add_interactable(item: Interactable, box: AABB) -> void:
 	visual.name = item.name
 	visual.mesh = mesh
 	visual.position = box.get_center()
+	if item is Ignition:
+		_add_ignition_key(visual, box.size)
 	crawler.attach_visual(visual, self)
 
 
@@ -418,3 +420,37 @@ func _build_synchronizer() -> void:
 	sync.replication_config = replication
 	sync.replication_interval = SYNC_INTERVAL
 	add_child(sync)
+
+
+## Brass lock barrel with a key in it on the ignition box's face (towards the driver, +Z).
+static func _add_ignition_key(box_visual: MeshInstance3D, size: Vector3) -> void:
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.62, 0.46, 0.2)
+	brass.metallic = 1.0
+	brass.roughness = 0.3
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.025
+	barrel.bottom_radius = 0.03
+	barrel.height = 0.03
+	barrel.material = brass
+	var lock := MeshInstance3D.new()
+	lock.mesh = barrel
+	lock.rotation.x = PI * 0.5
+	lock.position = Vector3(0.0, 0.0, size.z * 0.5 + 0.015)
+	box_visual.add_child(lock)
+	var blade := BoxMesh.new()
+	blade.size = Vector3(0.012, 0.05, 0.04)
+	blade.material = brass
+	var key := MeshInstance3D.new()
+	key.mesh = blade
+	key.position = Vector3(0.0, 0.0, size.z * 0.5 + 0.045)
+	box_visual.add_child(key)
+	var bow := TorusMesh.new()
+	bow.inner_radius = 0.012
+	bow.outer_radius = 0.025
+	bow.material = brass
+	var ring := MeshInstance3D.new()
+	ring.mesh = bow
+	ring.rotation.z = PI * 0.5
+	ring.position = Vector3(0.0, 0.0, size.z * 0.5 + 0.08)
+	box_visual.add_child(ring)

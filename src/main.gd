@@ -27,6 +27,7 @@ extends Node
 ##   --screenshot=S:PATH    save the local view as PNG after S seconds
 ##   --test-range           small flat test range instead of the region (all peers; fast tests)
 ## Without --region or --test-range the game runs on the bare region landscape.
+##   --view=X,Y,Z,YAW,PITCH fixed camera on the crawler (crawler-local metres, degrees; look tests)
 ##   --chase-cam            view the crawler from an orbiting outside camera (showcase, videos)
 ##   --no-threats           no Світлоїди (balance tests of other systems)
 ##   --threat-now           host sends one Світлоїд from behind the crawler right away
@@ -88,6 +89,8 @@ var _region_start: Vector3 = Vector3.ZERO
 var _bot_carry: int = 0
 var _bot_rescue: bool = false
 var _chase_cam: bool = false
+## --view: fixed debug camera in crawler-local space (x, y, z, yaw, pitch in degrees).
+var _view: PackedFloat64Array = PackedFloat64Array()
 ## Host: spawn slot of each connected peer (peer id -> slot).
 var _spawn_slots: Dictionary = {}
 var _carry_bot: CarryBot
@@ -232,6 +235,17 @@ func _start_world() -> void:
 		chase.crawler = _crawler
 		_world.add_child(chase)
 		chase.make_current()
+	if _view.size() >= 5:
+		var view := Camera3D.new()
+		view.name = "ViewCamera"
+		view.fov = 75.0
+		view.near = 0.05
+		view.position = Vector3(_view[0], _view[1], _view[2])
+		view.rotation_degrees = Vector3(_view[4], _view[3], 0.0)
+		_crawler.add_child(view)
+		view.make_current()
+		# The local player's camera takes over when it spawns; take it back.
+		get_tree().create_timer(1.0).timeout.connect(view.make_current)
 	var searchlight := SearchlightControl.new()
 	searchlight.name = "SearchlightControl"
 	_crawler.add_child(searchlight)
@@ -450,6 +464,9 @@ func _handle_cmdline() -> void:
 			RunDirector.forced_seed = arg.get_slice("=", 1).to_int()
 		elif arg == "--bot-rescue":
 			_bot_rescue = true
+		elif arg.begins_with("--view="):
+			for part: String in arg.get_slice("=", 1).split(","):
+				_view.append(part.to_float())
 		elif arg == "--chase-cam":
 			_chase_cam = true
 		elif arg.begins_with("--bot-carry="):

@@ -28,6 +28,9 @@ const SPRINT_SPEED: float = 5.2
 const ACCELERATION: float = 30.0
 const JUMP_VELOCITY: float = 4.0
 const EYE_HEIGHT: float = 1.6
+## Eye above the seat cushion when driving or navigating: level with the
+## middle of the cab's windshield, not up under the roof.
+const SEATED_EYE_HEIGHT: float = 1.15
 const CAPSULE_HEIGHT: float = 1.8
 const CAPSULE_RADIUS: float = 0.35
 const MOUSE_SENSITIVITY: float = 0.0025
@@ -132,6 +135,10 @@ func is_driving() -> bool:
 
 func is_navigating() -> bool:
 	return crawler.searchlight != null and crawler.searchlight.navigator_peer_id == get_multiplayer_authority()
+
+
+func _eye_height() -> float:
+	return SEATED_EYE_HEIGHT if _seat_position() != Vector3.INF else EYE_HEIGHT
 
 
 ## Where the body sits when in a seat, or Vector3.INF when standing.
@@ -448,7 +455,7 @@ func _look_target() -> Interactable:
 
 ## What the player is looking at: an Interactable (inside) or a CargoItem.
 func _look_hit() -> Object:
-	var eye: Vector3 = global_position + Vector3.UP * EYE_HEIGHT
+	var eye: Vector3 = global_position + Vector3.UP * _eye_height()
 	var look: Vector3 = (global_basis * Basis(Vector3.RIGHT, pitch)) * Vector3.FORWARD
 	var mask: int = (Crawler.WORLD_LAYER | Crawler.VEHICLE_LAYER) if outside else Crawler.INTERIOR_LAYER
 	var query := PhysicsRayQueryParameters3D.create(eye, eye + look * INTERACT_RANGE, mask | CargoItem.LAYER, [get_rid()])
@@ -492,7 +499,7 @@ func _process(delta: float) -> void:
 	if is_local() and not outside:
 		_update_head_sway(delta)
 	else:
-		_head.position = Vector3(0.0, EYE_HEIGHT, 0.0)
+		_head.position = Vector3(0.0, _eye_height(), 0.0)
 		_head.rotation = Vector3(pitch, 0.0, 0.0)
 	if is_local() and is_navigating():
 		# Head out of the roof hatch behind the searchlight.
@@ -567,7 +574,7 @@ func _update_head_sway(delta: float) -> void:
 	offset.y += rumble * (sin(_rumble_phase) * 0.6 + sin(_rumble_phase * 2.37) * 0.4)
 	offset.x += rumble * 0.5 * sin(_rumble_phase * 0.73)
 
-	_head.position = Vector3(0.0, EYE_HEIGHT, 0.0) + offset
+	_head.position = Vector3(0.0, _eye_height(), 0.0) + offset
 	_head.rotation = Vector3(pitch + nod, 0.0, roll)
 
 

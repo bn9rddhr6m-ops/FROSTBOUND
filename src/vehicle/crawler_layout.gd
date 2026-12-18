@@ -311,3 +311,80 @@ static func cabin_light_points() -> PackedVector3Array:
 ## Hull integrity dial on the dashboard, left of the thermometer (crawler-local).
 static func hull_gauge_point(_hull: Vector3 = Vector3.ZERO) -> Vector3:
 	return _m(-1.6, CAB_Y_FRONT - 0.3, FLOOR_Z + 0.9 + 0.12)
+
+
+# --- windows ------------------------------------------------------------------
+
+## A window cut through an interior wall so the crew sees out through the
+## model's own glass. Side walls only (x = +-wall). `round` portholes get a
+## round liner; the rest are rectangles lined with a reveal.
+class Opening:
+	## Crawler-local box of the hole: through the interior wall, out to the model skin.
+	var box: AABB
+	## +1 right wall, -1 left wall.
+	var side: float
+	var round: bool
+	## Porthole radius, m (round only).
+	var radius: float
+	## Crawler-local x of the wall's inner face (where trims go).
+	var inner_x: float
+
+	func _init(p_box: AABB, p_side: float, p_round: bool, p_radius: float, p_inner_x: float) -> void:
+		box = p_box
+		side = p_side
+		round = p_round
+		radius = p_radius
+		inner_x = p_inner_x
+
+
+## Model skin x of the cab (outer box) and of the living module.
+const CAB_SKIN_X: float = 2.15
+const LIV_SKIN_X: float = 2.3
+## Cab side windows of the model (front window, door window): model y0, y1, z0, z1.
+const CAB_SIDE_WINDOWS: Array = [[5.6, 6.7, 3.05, 3.9], [4.5, 5.25, 3.1, 3.8]]
+## Living-module portholes of the model: centre model y, centre z 3.7, glass radius.
+const PORTHOLE_Y: Array = [-9.316, -7.615, -5.914, -4.402]
+const PORTHOLE_Z: float = 3.7
+const PORTHOLE_RADIUS: float = 0.175
+
+
+static func window_openings() -> Array[Opening]:
+	var out: Array[Opening] = []
+	for s: float in [-1.0, 1.0]:
+		for w: Array in CAB_SIDE_WINDOWS:
+			out.append(Opening.new(_box(s * (CAB_X - 0.01), s * CAB_SKIN_X, w[0], w[1], w[2], w[3]), s, false, 0.0, s * CAB_X))
+		for y: float in PORTHOLE_Y:
+			var r: float = PORTHOLE_RADIUS + 0.03
+			out.append(Opening.new(_box(s * (LIV_X - 0.01), s * LIV_SKIN_X, y - r, y + r, PORTHOLE_Z - r, PORTHOLE_Z + r),
+					s, true, PORTHOLE_RADIUS, s * LIV_X))
+	return out
+
+
+## Windshield opening in the cab's front wall (crawler-local), out to the model skin.
+static func windshield_opening() -> AABB:
+	return _box(-CAB_X, CAB_X, CAB_Y_FRONT, CAB_Y_FRONT + 0.2, WINDSHIELD_BOTTOM, WINDSHIELD_TOP)
+
+
+## `box` minus `hole`: up to six boxes covering the rest (empty sizes dropped).
+static func subtract_box(box: AABB, hole: AABB) -> Array[AABB]:
+	var out: Array[AABB] = []
+	var cut: AABB = box.intersection(hole)
+	if cut.size.x <= 0.0 or cut.size.y <= 0.0 or cut.size.z <= 0.0:
+		out.append(box)
+		return out
+	var rest: AABB = box
+	for axis: int in 3:
+		var lo: float = rest.position[axis]
+		var hi: float = rest.end[axis]
+		if cut.position[axis] > lo + 0.001:
+			var a: AABB = rest
+			a.size[axis] = cut.position[axis] - lo
+			out.append(a)
+		if cut.end[axis] < hi - 0.001:
+			var b: AABB = rest
+			b.position[axis] = cut.end[axis]
+			b.size[axis] = hi - cut.end[axis]
+			out.append(b)
+		rest.position[axis] = cut.position[axis]
+		rest.size[axis] = cut.size[axis]
+	return out

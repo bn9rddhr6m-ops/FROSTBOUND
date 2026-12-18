@@ -90,11 +90,6 @@ static func build_environment(parent: Node3D) -> void:
 	env.fog_sky_affect = 0.25
 	env.fog_height = 40.0
 	env.fog_height_density = 0.004
-	# Only FogVolumes (the station garage haze) fill it; the open air keeps
-	# the cheap depth fog.
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0
-	env.volumetric_fog_length = 96.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.adjustment_enabled = true
@@ -109,7 +104,7 @@ static func build_environment(parent: Node3D) -> void:
 	moon.light_color = Color(0.72, 0.8, 1.0)
 	moon.light_energy = 0.9
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 1500.0
+	moon.directional_shadow_max_distance = 600.0
 	moon.directional_shadow_blend_splits = true
 	moon.rotation_degrees = Vector3(-19.0, 210.0, 0.0)
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY

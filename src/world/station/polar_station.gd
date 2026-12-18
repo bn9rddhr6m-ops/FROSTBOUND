@@ -94,6 +94,8 @@ func _build() -> void:
 	_build_yard_lights()
 	_build_signs()
 	_build_snow()
+	var o: Dictionary = kit.optimize(_blinkers)
+	print("[station] merged %d static pieces into %d meshes" % [o["merged"], o["batches"]])
 
 
 # --- Garage -------------------------------------------------------------------
@@ -318,20 +320,10 @@ func _build_garage_interior() -> void:
 			kit.prop("hanging_industrial_lamp", Vector3(x, top, z), 0.0, false, 1.0, true)
 			var l: OmniLight3D = kit.omni(Vector3(x, top - 1.5, z), SODIUM, 3.2, 14.0, z == -1.0)
 			l.light_size = 0.2
-	kit.omni(Vector3(0.0, 6.0, 15.5), SODIUM, 2.5, 12.0, true)
+	kit.omni(Vector3(0.0, 6.0, 15.5), SODIUM, 2.5, 12.0)
 	for z: float in [-12.0, 0.0, 12.0]:
 		kit.prop("industrial_wall_lamp", Vector3(GARAGE_X - 0.15, 1.9, z), -90.0, false, 1.0, true)
 		kit.omni(Vector3(GARAGE_X - 0.5, 1.8, z), WARM, 0.6, 5.0)
-	# Haze: lamps draw soft cones through exhaust.
-	var fog := FogVolume.new()
-	fog.size = Vector3(GARAGE_X * 2.0, KNEE + ARCH_R, GARAGE_Z.y - GARAGE_Z.x)
-	fog.position = Vector3(0.0, (KNEE + ARCH_R) * 0.5, (GARAGE_Z.x + GARAGE_Z.y) * 0.5)
-	var fm := FogMaterial.new()
-	fm.density = 0.02
-	fm.albedo = Color(0.95, 0.88, 0.8)
-	fm.height_falloff = 0.08
-	fog.material = fm
-	add_child(fog)
 	kit.room_volume(Vector3(0.0, (KNEE + ARCH_R) * 0.5, (GARAGE_Z.x + GARAGE_Z.y) * 0.5), Vector3(GARAGE_X * 2.0, KNEE + ARCH_R, GARAGE_Z.y - GARAGE_Z.x), Color(0.42, 0.34, 0.26), 0.3)
 	kit.stencil("НЕ КУРИТИ", Vector3(-GARAGE_X + 0.08, 1.6, 8.0), 90.0, 90, Color(0.75, 0.1, 0.06))
 	kit.stencil("ОГЛЯДОВА ЯМА", Vector3(GARAGE_X - 0.08, 1.5, 0.0), -90.0, 80, Color(0.85, 0.65, 0.1))
@@ -634,7 +626,7 @@ func _build_yard_lights() -> void:
 	kit.beam(p + Vector3(0, 6.9, 0), p + Vector3(-1.4, 6.9, -0.6), 0.08, 0.08, kit.mat("painted_metal"))
 	kit.box(Vector3(0.5, 0.18, 0.3), p + Vector3(-1.4, 6.8, -0.6), kit.mat("dark_steel"))
 	kit.box(Vector3(0.4, 0.04, 0.22), p + Vector3(-1.4, 6.7, -0.6), kit.emissive("sodium_bulb", SODIUM, 14.0))
-	kit.spot(p + Vector3(-1.4, 6.6, -0.6), p + Vector3(-1.4, 0.0, -2.5), SODIUM, 6.0, 22.0, 60.0, true)
+	kit.spot(p + Vector3(-1.4, 6.6, -0.6), p + Vector3(-1.4, 0.0, -2.5), SODIUM, 6.0, 22.0, 60.0)
 	# Lamp over the garage gate.
 	kit.prop("industrial_wall_lamp", Vector3(0.0, GATE_H + 0.5, GARAGE_Z.x - 0.25), 180.0, false, 1.0, true)
 	kit.spot(Vector3(0.0, GATE_H + 0.3, GARAGE_Z.x - 0.6), Vector3(0.0, 0.0, GARAGE_Z.x - 8.0), SODIUM, 4.0, 18.0, 60.0)

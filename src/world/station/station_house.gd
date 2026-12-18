@@ -432,7 +432,7 @@ func _build_common_room() -> void:
 	kit.prop("barrel_stove", s + Vector3(0, 0.03, 0), 20.0, true)
 	kit.prop("pot_enamel_01", s + Vector3(0.05, 0.9, 0.0), 0.0)
 	kit.cylinder(0.11, WALL - 0.88, s + Vector3(0, 0.88 + (WALL - 0.88) * 0.5, 0), kit.mat("dark_steel"))
-	stove_light = kit.omni(s + Vector3(0.25, 0.45, 0.45), Color(1.0, 0.5, 0.2), 1.8, 6.0, true)
+	stove_light = kit.omni(s + Vector3(0.25, 0.45, 0.45), Color(1.0, 0.5, 0.2), 1.8, 6.0)
 	for i: int in 8:
 		kit.cylinder(0.065, 0.55, s + Vector3(1.0 + (i % 4) * 0.14, 0.08 + (i / 4) * 0.13, -0.3), kit.mat("firewood"), Vector3.BACK)
 	# Map table with this region's map, chairs, the chess set.

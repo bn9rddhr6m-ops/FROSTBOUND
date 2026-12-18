@@ -540,3 +540,87 @@ func room_volume(center: Vector3, size: Vector3, ambient: Color, energy: float) 
 	shield.position = center
 	shield.size = size + Vector3(0.4, 0.4, 0.4)
 	root.add_child(shield)
+
+
+# --- Performance ----------------------------------------------------------------
+
+## Cell size (m) for merging static pieces: big enough to cut draw calls by
+## an order of magnitude, small enough that culling still drops what is
+## behind the camera.
+const MERGE_CELL: float = 16.0
+## Props and painted text this small vanish beyond these distances.
+const SMALL_PROP: float = 1.6
+const SMALL_RANGE: float = 45.0
+const PROP_RANGE: float = 180.0
+const LABEL_RANGE: float = 70.0
+
+
+## Run once after building: merges the hundreds of static boxes, beams and
+## drifts into one mesh per material and cell, and gives props, text and
+## lamps draw distances. `keep` nodes (blinking bulbs) stay as they are.
+func optimize(keep: Array) -> Dictionary:
+	var groups: Dictionary = {}
+	var merged: int = 0
+	for child: Node in root.get_children():
+		var mi := child as MeshInstance3D
+		if mi == null or keep.has(mi) or mi.material_override == null or not mi.visible:
+			continue
+		if not (mi.mesh is PrimitiveMesh or (mi.mesh is ArrayMesh and mi.mesh.resource_name == "")):
+			continue
+		if mi.get_child_count() > 0 or mi.mesh.get_surface_count() != 1:
+			continue
+		var c: Vector3 = mi.transform * mi.mesh.get_aabb().get_center()
+		var cell := Vector3i(floori(c.x / MERGE_CELL), floori(c.y / MERGE_CELL), floori(c.z / MERGE_CELL))
+		var key: Array = [mi.material_override, mi.cast_shadow, cell]
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(mi)
+	var batches: int = 0
+	for key: Array in groups:
+		var parts: Array = groups[key]
+		if parts.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		for mi: MeshInstance3D in parts:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var out := MeshInstance3D.new()
+		out.name = "Merged"
+		out.mesh = st.commit()
+		out.material_override = key[0]
+		out.cast_shadow = key[1]
+		root.add_child(out)
+		for mi: MeshInstance3D in parts:
+			root.remove_child(mi)
+			mi.queue_free()
+		merged += parts.size()
+		batches += 1
+	# Props: small things fade out early, big ones late.
+	for child: Node in root.get_children():
+		if child is Label3D:
+			(child as Label3D).visibility_range_end = LABEL_RANGE
+			(child as Label3D).visibility_range_end_margin = 10.0
+		elif child is Decal:
+			(child as Decal).distance_fade_enabled = true
+			(child as Decal).distance_fade_begin = 40.0
+			(child as Decal).distance_fade_length = 10.0
+		elif child is Node3D and child.scene_file_path != "":
+			var aabb: AABB = _local_aabb(child as Node3D)
+			var far: float = SMALL_RANGE if aabb.size.length() * (child as Node3D).scale.x < SMALL_PROP else PROP_RANGE
+			for g: GeometryInstance3D in child.find_children("*", "GeometryInstance3D", true, false):
+				g.visibility_range_end = far
+				g.visibility_range_end_margin = far * 0.1
+				g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				if far == SMALL_RANGE:
+					g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Room lamps only matter up close; their light stops being computed beyond.
+	for l: Light3D in root.find_children("*", "Light3D", true, false):
+		if l is OmniLight3D and (l as OmniLight3D).omni_range <= 8.0:
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = minf(l.distance_fade_begin, 50.0)
+			l.distance_fade_length = 10.0
+		# Shadow maps (six faces for a room lamp) only near the light.
+		if l.shadow_enabled:
+			l.distance_fade_enabled = true
+			l.distance_fade_shadow = 14.0 if l is OmniLight3D else 50.0
+	return {"merged": merged, "batches": batches}
+

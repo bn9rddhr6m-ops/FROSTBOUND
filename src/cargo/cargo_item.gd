@@ -206,16 +206,96 @@ func _build_visual() -> void:
 	_visual.top_level = true
 	_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_visual)
-	var mesh := BoxMesh.new()
-	mesh.size = data.size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _category_color(data.category)
-	material.roughness = 0.7
-	material.metallic = 0.3
+	var size: Vector3 = data.size
+	if data.category == DataTypes.CargoCategory.FUEL:
+		_build_jerrycan(size)
+	else:
+		_build_crate(size)
+
+
+## Shared look per category: crates are planked wood stained in the category's
+## colour; fuel cans are painted steel.
+static var _materials: Dictionary = {}
+
+
+static func _shared_material(key: String, tint: Color) -> StandardMaterial3D:
+	var id: String = "%s_%s" % [key, tint.to_html()]
+	if _materials.has(id):
+		return _materials[id]
+	var m := StandardMaterial3D.new()
+	var dir: String = "res://assets/vehicles/kv4_mammoth/interior/"
+	var tex: String = "wood" if key == "wood" else "dark_steel"
+	m.albedo_texture = load(dir + tex + "_albedo.png") as Texture2D
+	m.normal_enabled = true
+	m.normal_texture = load(dir + tex + "_normal.png") as Texture2D
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE / (0.6 if key == "wood" else 0.5)
+	m.albedo_color = tint
+	m.roughness = 0.8 if key == "wood" else 0.45
+	m.metallic = 0.0 if key == "wood" else 0.5
+	if key == "paint":
+		m.albedo_texture = null
+	_materials[id] = m
+	return m
+
+
+func _part(mesh: PrimitiveMesh, material: Material, offset: Vector3, basis: Basis = Basis.IDENTITY) -> void:
 	mesh.material = material
-	var body := MeshInstance3D.new()
-	body.mesh = mesh
-	_visual.add_child(body)
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.transform = Transform3D(basis, offset)
+	_visual.add_child(part)
+
+
+func _box_part(size: Vector3, material: Material, offset: Vector3) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_part(mesh, material, offset)
+
+
+func _build_crate(size: Vector3) -> void:
+	var tint: Color = _category_color(data.category).lerp(Color.WHITE, 0.45)
+	_box_part(size, _shared_material("wood", tint), Vector3.ZERO)
+	# Steel corner posts and two bands, a little proud of the planks.
+	var steel := _shared_material("steel", Color(0.45, 0.45, 0.45))
+	var e: float = 0.035
+	var h := size * 0.5
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box_part(Vector3(e, size.y + 0.01, e), steel, Vector3(sx * (h.x - e * 0.5 + 0.005), 0.0, sz * (h.z - e * 0.5 + 0.005)))
+	for sy: float in [-1.0, 1.0]:
+		_box_part(Vector3(size.x + 0.012, 0.03, size.z + 0.012), steel, Vector3(0.0, sy * (h.y - 0.05), 0.0))
+	# Rope handles on the ends.
+	var rope := _shared_material("wood", Color(0.75, 0.65, 0.45))
+	for sx: float in [-1.0, 1.0]:
+		var loop := TorusMesh.new()
+		loop.inner_radius = 0.035
+		loop.outer_radius = 0.05
+		loop.rings = 12
+		loop.ring_segments = 6
+		_part(loop, rope, Vector3(sx * (h.x + 0.01), h.y * 0.35, 0.0), Basis(Vector3.BACK, PI * 0.5))
+
+
+func _build_jerrycan(size: Vector3) -> void:
+	var paint := _shared_material("paint", _category_color(data.category))
+	var h := size * 0.5
+	_box_part(size - Vector3(0.0, 0.04, 0.0), paint, Vector3(0.0, -0.02, 0.0))
+	# Pressed X ribs on both faces, the triple handle and the spout cap.
+	for sz: float in [-1.0, 1.0]:
+		for sign: float in [-1.0, 1.0]:
+			var rib := BoxMesh.new()
+			rib.size = Vector3(0.025, size.y * 1.05, 0.012)
+			_part(rib, paint, Vector3(0.0, -0.03, sz * h.z), Basis(Vector3.BACK, sign * atan2(size.x, size.y)))
+	var dark := _shared_material("steel", Color(0.25, 0.25, 0.25))
+	for k: int in 3:
+		_box_part(Vector3(0.02, 0.05, 0.03), dark, Vector3(-h.x * 0.5 + h.x * 0.5 * k, h.y - 0.025, 0.0))
+	_box_part(Vector3(size.x * 0.75, 0.02, 0.03), dark, Vector3(0.0, h.y, 0.0))
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.025
+	cap.bottom_radius = 0.03
+	cap.height = 0.06
+	cap.radial_segments = 12
+	_part(cap, dark, Vector3(h.x - 0.05, h.y - 0.01, 0.0), Basis(Vector3.BACK, -0.6))
 
 
 static func _category_color(category: DataTypes.CargoCategory) -> Color:

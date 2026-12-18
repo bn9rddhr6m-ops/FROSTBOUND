@@ -32,6 +32,8 @@ var model: Node3D
 var searchlight: SpotLight3D
 ## Belt travel per track (metres), for tests and debugging.
 var belt_travel: Dictionary = {}
+## Model glass materials made see-through (tests).
+var glass_materials: int = 0
 
 var _belts: Array[Dictionary] = []
 var _spinners: Array[Dictionary] = []
@@ -74,9 +76,10 @@ func summary() -> String:
 		travel += absf(float(belt_travel[key]))
 	if not belt_travel.is_empty():
 		travel /= belt_travel.size()
-	return "model=%s belts=%d spinners=%d lights=%d props=%d travel=%.1f hitch_yaw=%.1f hitch_pitch=%.1f" % [
+	return "model=%s belts=%d spinners=%d lights=%d props=%d glass=%d dressing=%d travel=%.1f hitch_yaw=%.1f hitch_pitch=%.1f" % [
 		model != null, _belts.size(), _spinners.size(), _beacons.size(),
-		furnishing.placed if furnishing != null else 0, travel,
+		furnishing.placed if furnishing != null else 0, glass_materials,
+		furnishing.dressing.parts if furnishing != null and furnishing.dressing != null else 0, travel,
 		rad_to_deg(crawler.articulation.yaw), rad_to_deg(crawler.articulation.pitch)]
 
 
@@ -103,6 +106,7 @@ func _build_model() -> void:
 				_add_spinner(node as Node3D)
 		elif n.contains("_Light") or n.contains("_ExhaustTop"):
 			markers.append(node as Node3D)
+	_fix_model_materials()
 	_rear_body = model.find_child("Rear_Body", true, false) as Node3D
 	if _rear_body != null:
 		_rear_body_rest = _rear_body.transform
@@ -110,6 +114,40 @@ func _build_model() -> void:
 		_build_belts(link_mesh)
 	for marker: Node3D in markers:
 		_build_from_marker(marker)
+
+
+## The model's materials come double-sided from Blender, so from inside the
+## cab its own body box hid the windshield and side windows. Single-sided
+## hull materials let the crew see out through the glass; the glass gets
+## clearer; the porthole discs (warm glow stand-ins) become real glass, with
+## the lit interior behind them.
+func _fix_model_materials() -> void:
+	var done: Dictionary = {}
+	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for s: int in mesh.get_surface_count():
+			var material := mesh.surface_get_material(s) as BaseMaterial3D
+			if material == null or done.has(material):
+				continue
+			done[material] = true
+			var n: String = material.resource_name
+			if n.begins_with("KV4_"):
+				material.cull_mode = BaseMaterial3D.CULL_BACK
+			elif n == "Glass_Cab" or n == "Window_Warm":
+				material.cull_mode = BaseMaterial3D.CULL_DISABLED
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				material.albedo_texture = null
+				material.albedo_color = Color(0.62, 0.7, 0.74, 0.14) if n == "Glass_Cab" else Color(0.85, 0.7, 0.5, 0.18)
+				# Portholes keep a faint warm glow so the module reads as lived-in at night.
+				material.emission_enabled = n == "Window_Warm"
+				material.emission = Color(1.0, 0.6, 0.3)
+				material.emission_energy_multiplier = 0.35
+				material.metallic = 0.0
+				material.metallic_specular = 0.9
+				material.roughness = 0.04
+				glass_materials += 1
 
 
 func _add_spinner(node: Node3D) -> void:

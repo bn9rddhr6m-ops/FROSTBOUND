@@ -34,6 +34,8 @@ check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 check crawler-model "$LOG/drive.log" "\[visuals\] peer=1 model=true belts=4 spinners=[1-9][0-9]* .*travel=[1-9]"
 # The furnished interior: all 17 props placed (stove, bunks, bench, table, bays, seats, dash, lamps).
 check interior-props "$LOG/drive.log" "\[visuals\] peer=1 .*props=17 "
+# Windows: the model's glass is see-through; ribs, pipes, window linings and kit are dressed in.
+check interior-windows "$LOG/drive.log" "\[visuals\] peer=1 .*glass=2 dressing=[3-9][0-9][0-9] "
 # The bot drives a right-hand circle: the living module bends at the hitch.
 check hitch-bends "$LOG/drive.log" "\[visuals\] peer=1 .*hitch_yaw=([1-9]|[1-3][0-9])\.[0-9]"
 

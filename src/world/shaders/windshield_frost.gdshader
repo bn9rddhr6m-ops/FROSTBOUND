@@ -37,8 +37,8 @@ float fbm(vec2 p) {
 // Sharp branching streaks: ridges of warped noise.
 float ferns(vec2 p) {
 	vec2 w = p + 0.6 * vec2(fbm(p * 0.7), fbm(p * 0.7 + 3.1));
-	float r = 1.0 - abs(noise(w * 3.0) * 2.0 - 1.0);
-	return pow(r, 6.0);
+	float r = 1.0 - abs(fbm(w * 3.0) * 2.0 - 1.0);
+	return pow(r, 10.0);
 }
 
 void fragment() {
@@ -50,11 +50,11 @@ void fragment() {
 	float reach = frost * 1.35;
 	float front = edge * 1.1 + big * 0.45 - 0.12;
 	float covered = smoothstep(front - 0.05, front + 0.02, reach);
-	float fern = ferns(m * 4.0);
+	float fern = ferns(m * 3.0) * 0.6 + ferns(m * 8.0 + 5.0) * 0.4;
 	float fine = fbm(m * 22.0);
 	// Thick milky ice once nearly full; thin feathers near the front.
 	float thick = smoothstep(0.55, 1.0, frost) * 0.55;
-	float body = clamp(covered * (0.35 + 0.45 * fern + 0.2 * fine) + covered * thick, 0.0, 0.97);
+	float body = clamp(covered * (0.45 + 0.35 * fern + 0.25 * fine) + covered * thick, 0.0, 0.97);
 	ALBEDO = ice_color * (0.82 + 0.25 * fern + 0.1 * fine);
 	ALPHA = body;
 	ROUGHNESS = 0.45 + 0.4 * fine;

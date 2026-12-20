@@ -34,6 +34,8 @@ check bot-drive "$LOG/drive.log" "\[report\].*grounded=true.*\(driver\)"
 check crawler-model "$LOG/drive.log" "\[visuals\] peer=1 model=true belts=4 spinners=[1-9][0-9]* .*travel=[1-9]"
 # The furnished interior: all 17 props placed (stove, bunks, bench, table, bays, seats, dash, lamps).
 check interior-props "$LOG/drive.log" "\[visuals\] peer=1 .*props=17 "
+# Windows: the model's glass is see-through; ribs, pipes, window linings and kit are dressed in.
+check interior-windows "$LOG/drive.log" "\[visuals\] peer=1 .*glass=2 dressing=[3-9][0-9][0-9] "
 # The bot drives a right-hand circle: the living module bends at the hitch.
 check hitch-bends "$LOG/drive.log" "\[visuals\] peer=1 .*hitch_yaw=([1-9]|[1-3][0-9])\.[0-9]"
 
@@ -117,6 +119,7 @@ check crew-freezes "$LOG/stall.log" "\[session\] peer=1 phase=RESULT .*victory=f
 # Default world: the bare landscape. The bot drives the main road on the baked terrain.
 timeout 90 "$GODOT" --headless --path . -- --host --quick-start --bot-evac --quit-after=45 > "$LOG/region.log" 2>&1
 check landscape-default "$LOG/region.log" "^\[region\] coastal_shelf landscape "
+check station-built "$LOG/region.log" "^\[station\] .* built at .* lights=[1-9][0-9] colliders=[1-9][0-9]+"
 check region-drive "$LOG/region.log" "^\[region\] peer=1 progress=(2[5-9][0-9]|[3-9][0-9]{2}|[0-9]{4,}) m"
 check region-grounded "$LOG/region.log" "\[report\].*grounded=true"
 

@@ -21,6 +21,8 @@ var _props: Dictionary = {}
 ## How many props were placed (tests).
 var placed: int = 0
 var _materials: Dictionary = {}
+## Ribs, pipes, window linings and small kit (built after the props).
+var dressing: InteriorDressing
 
 
 func _init(p_front: Node3D, p_rear: Node3D) -> void:
@@ -54,6 +56,8 @@ func build() -> void:
 	for p: Vector3 in CrawlerLayout.ceiling_lamp_points():
 		_place("CeilingLamp", p)
 	_add_map_sheet()
+	dressing = InteriorDressing.new(self)
+	dressing.build()
 
 
 # --- props ------------------------------------------------------------------
@@ -121,6 +125,9 @@ func _add_map_sheet() -> void:
 func _build_shell() -> void:
 	var floor_y: float = CrawlerLayout.floor_top()
 	var dash: AABB = CrawlerLayout.dashboard_box()
+	var holes: Array[AABB] = []
+	for o: CrawlerLayout.Opening in CrawlerLayout.window_openings():
+		holes.append(o.box)
 	for piece: CrawlerLayout.Piece in CrawlerLayout.pieces():
 		if piece.glass:
 			continue  # the model's own windshield is visible from inside
@@ -129,16 +136,30 @@ func _build_shell() -> void:
 		var key: String = "panel"
 		if absf(piece.box.end.y - floor_y) < 0.01:
 			key = "floor"
-		var mesh := BoxMesh.new()
-		mesh.size = piece.box.size
-		var instance := MeshInstance3D.new()
-		instance.mesh = mesh
-		instance.position = piece.box.get_center()
-		instance.material_override = _material_for(key)
-		_parent_for(instance.position).add_child(instance)
+		# Window holes: the crew sees out through the model's own glass.
+		var boxes: Array[AABB] = [piece.box]
+		for hole: AABB in holes:
+			var cut: Array[AABB] = []
+			for box: AABB in boxes:
+				cut.append_array(CrawlerLayout.subtract_box(box, hole))
+			boxes = cut
+		for box: AABB in boxes:
+			var mesh := BoxMesh.new()
+			mesh.size = box.size
+			var instance := MeshInstance3D.new()
+			instance.mesh = mesh
+			# Placed by the whole piece's centre, so a cut wall stays in one section.
+			instance.position = box.get_center()
+			instance.material_override = _material_for(key)
+			_parent_for(piece.box.get_center()).add_child(instance)
 
 
 # --- materials ----------------------------------------------------------------
+
+## Shared interior material by key (see _material_for), for InteriorDressing.
+func material_for(key: String) -> Material:
+	return _material_for(key)
+
 
 func _material_for(key: String) -> Material:
 	if _materials.has(key):
@@ -149,6 +170,9 @@ func _material_for(key: String) -> Material:
 			_tiled(m, "checker_plate", FLOOR_TILE)
 		"panel":
 			_tiled(m, "painted_panel", PANEL_TILE)
+		"panel_2s":  # flat trims seen from either side
+			_tiled(m, "painted_panel", PANEL_TILE)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"paint":
 			_tiled(m, "dark_steel", PANEL_TILE)
 			m.albedo_texture = null
@@ -189,6 +213,46 @@ func _material_for(key: String) -> Material:
 		"red":
 			m.albedo_color = Color(0.5, 0.06, 0.04)
 			m.roughness = 0.5
+		"liner":  # window linings: seen from either side
+			_tiled(m, "dark_steel", PANEL_TILE)
+			m.albedo_color = Color(0.5, 0.52, 0.5)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"paint_red":
+			_tiled(m, "dark_steel", PANEL_TILE)
+			m.albedo_texture = null
+			m.albedo_color = Color(0.55, 0.07, 0.05)
+			m.metallic = 0.3
+		"copper":
+			m.albedo_color = Color(0.72, 0.4, 0.24)
+			m.metallic = 1.0
+			m.roughness = 0.45
+		"runner":
+			_tiled(m, "canvas", FABRIC_TILE)
+			m.albedo_color = Color(0.16, 0.15, 0.14)
+			m.metallic = 0.0
+		"tin":
+			m.albedo_color = Color(0.7, 0.72, 0.74)
+			m.metallic = 0.9
+			m.roughness = 0.35
+		"jar":
+			m.albedo_color = Color(0.75, 0.55, 0.25, 0.75)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.1
+		"rope":
+			_tiled(m, "canvas", 0.15)
+			m.albedo_color = Color(0.7, 0.6, 0.42)
+			m.metallic = 0.0
+		"white":
+			m.albedo_color = Color(0.82, 0.82, 0.78)
+			m.roughness = 0.5
+		"parka":
+			_tiled(m, "canvas", FABRIC_TILE)
+			m.albedo_color = Color(0.32, 0.36, 0.22)
+			m.metallic = 0.0
+		"fur":
+			_tiled(m, "wool", 0.2)
+			m.albedo_color = Color(0.55, 0.45, 0.35)
+			m.metallic = 0.0
 		"paper":
 			m.albedo_color = Color(0.78, 0.72, 0.58)
 			m.roughness = 0.9

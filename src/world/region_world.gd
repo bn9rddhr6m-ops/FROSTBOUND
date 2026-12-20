@@ -104,7 +104,7 @@ static func build_environment(parent: Node3D) -> void:
 	moon.light_color = Color(0.72, 0.8, 1.0)
 	moon.light_energy = 0.9
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 1500.0
+	moon.directional_shadow_max_distance = 600.0
 	moon.directional_shadow_blend_splits = true
 	moon.rotation_degrees = Vector3(-19.0, 210.0, 0.0)
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
@@ -286,6 +286,8 @@ static func _noise_normal(kind: FastNoiseLite.NoiseType, frequency: float, octav
 
 ## The fixed nodes. Slots are filled per run by LocationLayer.
 func _build_nodes(parent: Node3D) -> void:
+	var entry: Vector3 = region.entry_position
+	PolarStation.build(parent, Vector3(entry.x, height_at(entry), entry.z), self)
 	var grey := _material(Color(0.32, 0.33, 0.35), 0.7)
 	_marker(parent, region.outpost_position, Vector3(20.0, 9.0, 14.0), _material(Color(0.55, 0.42, 0.25), 0.6), "outpost")
 	var beacon := _marker(parent, region.exit_position, Vector3(0.4, 12.0, 0.4), grey, "exit")

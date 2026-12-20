@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WindshieldConfig" format=3]
+
+[ext_resource type="Script" path="res://src/data/windshield_config.gd" id="1_ws"]
+
+[resource]
+script = ExtResource("1_ws")
+freeze_below = -5.0
+frost_rate = 0.0085
+wind_factor = 0.8
+clear_per_division = 0.008
+scrape_rate = 0.35
+scrape_max_speed_kmh = 5.0
+scrape_reach = 1.6

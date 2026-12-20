@@ -68,6 +68,9 @@ var autopilot: Vector2 = Vector2.ZERO
 ## Set by test bots: walk (sprinting) toward `bot_walk_target` in the body's own space.
 var bot_walk_active: bool = false
 var bot_walk_target: Vector3 = Vector3.ZERO
+## Test bots hold "scrape the windshield" with this instead of the E key.
+var bot_scrape: bool = false
+var _scrape_timer: float = 0.0
 
 var crawler: Crawler
 var _spawn_position: Vector3
@@ -431,6 +434,7 @@ func _physics_process(delta: float) -> void:
 		_absorb_wall_hits()
 
 	if outside:
+		_update_scrape(delta)
 		if global_position.y < -50.0:
 			stat_falls += 1
 			_go_inside()  # fell out of the world: haul them back in
@@ -439,6 +443,18 @@ func _physics_process(delta: float) -> void:
 		position = _spawn_position
 		velocity = Vector3.ZERO
 	_publish_state()
+
+## Holding E on the cab's track step scrapes the windshield (host checks reach and speed).
+func _update_scrape(delta: float) -> void:
+	var holding: bool = bot_scrape or (Input.is_action_pressed(&"interact") and not _hands_full())
+	_scrape_timer -= delta
+	if not holding or _scrape_timer > 0.0 or crawler.systems == null:
+		return
+	if crawler.systems.windshield_frost <= 0.0 or not crawler.systems.can_scrape_from(global_position):
+		return
+	_scrape_timer = VehicleSystems.SCRAPE_INTERVAL
+	crawler.systems.request_scrape.rpc_id(1)
+
 
 func _send_drive_input() -> void:
 	var drive := autopilot
@@ -611,6 +627,12 @@ func _update_hint() -> void:
 		lines.append("ЗАМЕРЗАЄТЕ, повертайтеся в машину!" if is_frozen() else "Тепло: %d%%" % roundi(warmth))
 		if flares > 0:
 			lines.append("F: фальшфеєр (%d)" % flares)
+		var systems: VehicleSystems = crawler.systems
+		if systems != null and systems.windshield_frost > 0.02 and systems.near_scrape_point(global_position):
+			if systems.can_scrape_from(global_position):
+				lines.append("Утримуйте E: шкребти лобове скло (іній %d%%)" % roundi(systems.windshield_frost * 100.0))
+			else:
+				lines.append("Скло не пошкребеш, поки машина їде")
 		if _near_hatch_outside():
 			if crawler.speed_kmh() > crawler.config.hatch_entry_max_speed_kmh:
 				lines.append("Машина їде надто швидко, щоб залізти")
@@ -625,6 +647,8 @@ func _update_hint() -> void:
 		if is_driving():
 			target = crawler.driver_seat
 			lines.append("W/S: газ і реверс   A/D: поворот   H: гудок")
+			if crawler.systems != null and crawler.systems.windshield_frost > 0.6:
+				lines.append("Скло замерзає: обігрів на 2 поділки або пошкребти ззовні")
 		elif is_navigating():
 			target = crawler.searchlight.navigator_seat
 			if crawler.searchlight.is_on():

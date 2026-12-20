@@ -365,6 +365,18 @@ static func windshield_opening() -> AABB:
 	return _box(-CAB_X, CAB_X, CAB_Y_FRONT, CAB_Y_FRONT + 0.2, WINDSHIELD_BOTTOM, WINDSHIELD_TOP)
 
 
+## Frost sheet just behind the windshield glass (crawler-local, a thin box):
+## WindshieldFrost draws the ice here, so the driver sees through it.
+static func windshield_frost_box() -> AABB:
+	return _box(-CAB_X, CAB_X, CAB_Y_FRONT + 0.14, CAB_Y_FRONT + 0.15, WINDSHIELD_BOTTOM, WINDSHIELD_TOP)
+
+
+## Ground beside the cab's front corners (crawler-local): standing here on the
+## track step, a crew member can reach up and scrape the windshield.
+static func windshield_scrape_points() -> PackedVector3Array:
+	return PackedVector3Array([_m(-3.3, CAB_Y_FRONT - 0.6, 0.0), _m(3.3, CAB_Y_FRONT - 0.6, 0.0)])
+
+
 ## `box` minus `hole`: up to six boxes covering the rest (empty sizes dropped).
 static func subtract_box(box: AABB, hole: AABB) -> Array[AABB]:
 	var out: Array[AABB] = []

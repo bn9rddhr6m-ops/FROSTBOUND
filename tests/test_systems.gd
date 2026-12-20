@@ -19,6 +19,7 @@ func _init() -> void:
 	_check_articulation()
 	_check_sounds()
 	_check_hull()
+	_check_windshield()
 	if _errors.is_empty():
 		print("OK")
 		quit(0)
@@ -153,3 +154,31 @@ func _check_hull() -> void:
 	_expect(cabin.equilibrium(-38.0, gain) - cabin.equilibrium(-38.0, gain - hull.leak()) > 8.0,
 			"hull: a wrecked hull makes the cabin much colder")
 	_expect(hull.repair() == cfg.repair_per_scrap, "hull: one scrap crate mends %.0f%%" % cfg.repair_per_scrap)
+
+
+## Seconds until the windshield is blind (>= 0.85) at steady weather and heating.
+func _seconds_to_blind(cfg: WindshieldConfig, temperature: float, wind: float, heating: int) -> float:
+	var glass := WindshieldFrost.new(cfg)
+	var t: float = 0.0
+	while not glass.is_blind() and t < 3600.0:
+		glass.step(DT, temperature, wind, heating)
+		t += DT
+	return t
+
+
+func _check_windshield() -> void:
+	var cfg: WindshieldConfig = load("res://resources/windshield/windshield_mvp.tres")
+	var calm_off: float = _seconds_to_blind(cfg, -38.0, 0.0, 0)
+	_expect(calm_off > 60.0 and calm_off < 180.0, "windshield: no heating, calm: blind in 1-3 min (%.0f s)" % calm_off)
+	var storm_one: float = _seconds_to_blind(cfg, -42.0, 1.0, 1)
+	_expect(storm_one > 90.0 and storm_one < 300.0, "windshield: blizzard, heating 1: blind in 1.5-5 min (%.0f s)" % storm_one)
+	_expect(_seconds_to_blind(cfg, -42.0, 1.0, 2) >= 3600.0, "windshield: heating 2 keeps it clear in the blizzard")
+	_expect(_seconds_to_blind(cfg, -2.0, 1.0, 0) >= 3600.0, "windshield: no ice above freezing point")
+	var glass := WindshieldFrost.new(cfg)
+	glass.frost = 1.0
+	var t: float = 0.0
+	while glass.frost > 0.02 and t < 60.0:
+		glass.scrape(0.25)
+		glass.step(0.25, -42.0, 1.0, 0)
+		t += 0.25
+	_expect(t > 2.0 and t < 8.0, "windshield: one person scrapes it clear in 2-8 s even in the blizzard (%.1f s)" % t)

@@ -16,12 +16,20 @@ const REPAIR_CARGO: StringName = &"scrap_crate"
 ## How close to the workbench the crate must be, m.
 const WORKBENCH_REACH: float = 2.0
 const DEFAULT_HULL: HullConfig = preload("res://resources/hull/hull_mvp.tres")
+const DEFAULT_WINDSHIELD: WindshieldConfig = preload("res://resources/windshield/windshield_mvp.tres")
+const FROST_SHADER: Shader = preload("res://src/world/shaders/windshield_frost.gdshader")
+## Client scrape requests come this often while E is held, s.
+const SCRAPE_INTERVAL: float = 0.25
+
+## Debug/test: frost on the windshield at the start of a match (--frost-now).
+static var start_frost: float = 0.0
 
 var crawler: Crawler
 var fuel_config: FuelConfig
 var generator_config: GeneratorConfig
 var heat_config: HeatConfig
 var hull_config: HullConfig
+var windshield_config: WindshieldConfig = DEFAULT_WINDSHIELD
 ## Outside temperature, °C: the heat config's default, then the weather's.
 var ambient: float
 
@@ -35,12 +43,17 @@ var stove_lit: bool = false
 var fuse_trips: int = 0
 var hull_integrity: float = HullDamage.MAX
 var hull_impacts: int = 0
+## Ice on the windshield, 0..1.
+var windshield_frost: float = 0.0
 
 ## Host only.
 var tank: FuelTank
 var generator: Generator
 var cabin: CabinHeat
 var hull_damage: HullDamage
+var windshield: WindshieldFrost
+## Host: session time of each peer's last accepted scrape.
+var _last_scrape: Dictionary = {}
 var stat_repairs: int = 0
 var _prev_velocity: Vector3 = Vector3.ZERO
 var stat_fuel_out_at: float = -1.0
@@ -48,6 +61,7 @@ var _time: float = 0.0
 
 var _fuel_gauge: DialGauge
 var _hull_gauge: DialGauge
+var _frost_sheet: MeshInstance3D
 var _thermometer: DialGauge
 var _line_lamps: Array[PanelLamp] = []
 var _fuse_lamp: PanelLamp
@@ -86,6 +100,9 @@ func reset() -> void:
 	generator = Generator.new(generator_config)
 	cabin = CabinHeat.new(heat_config)
 	hull_damage = HullDamage.new(hull_config)
+	windshield = WindshieldFrost.new(windshield_config)
+	windshield.frost = start_frost
+	_last_scrape.clear()
 	_prev_velocity = Vector3.ZERO
 	engine_on = true
 	stove_lit = false
@@ -166,6 +183,45 @@ func request_repair() -> void:
 	_notice.rpc("Корпус залатано: %d%%" % roundi(hull_damage.integrity))
 
 
+## Scrape the windshield by hand, standing on the track step outside the cab.
+## Sent every SCRAPE_INTERVAL while the player holds E there.
+@rpc("any_peer", "call_local", "unreliable_ordered")
+func request_scrape() -> void:
+	if not multiplayer.is_server() or windshield == null:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	var player := crawler.interior_space.get_node_or_null(str(sender)) as Player
+	if player == null or not player.outside or not can_scrape_from(player.global_position):
+		return
+	var last: float = _last_scrape.get(sender, -1.0)
+	var seconds: float = SCRAPE_INTERVAL if last < 0.0 else clampf(_time - last, 0.0, SCRAPE_INTERVAL * 1.5)
+	_last_scrape[sender] = _time
+	windshield.scrape(seconds)
+	_publish()
+
+
+## Can someone at this world position reach the windshield right now?
+func can_scrape_from(world_position: Vector3) -> bool:
+	if crawler.speed_kmh() > windshield_config.scrape_max_speed_kmh:
+		return false
+	for point: Vector3 in CrawlerLayout.windshield_scrape_points():
+		var offset: Vector3 = crawler.local_to_world(point) - world_position
+		offset.y = 0.0
+		if offset.length() <= windshield_config.scrape_reach:
+			return true
+	return false
+
+
+## Is this world position by the cab's step at all (whatever the speed)?
+func near_scrape_point(world_position: Vector3) -> bool:
+	for point: Vector3 in CrawlerLayout.windshield_scrape_points():
+		var offset: Vector3 = crawler.local_to_world(point) - world_position
+		offset.y = 0.0
+		if offset.length() <= windshield_config.scrape_reach:
+			return true
+	return false
+
+
 ## A short line on every crew member's screen.
 @rpc("authority", "call_local", "reliable")
 func _notice(text: String) -> void:
@@ -207,6 +263,8 @@ func _simulate(delta: float) -> void:
 	var chill: float = weather.wind_chill_factor() if weather != null else 1.0
 	var heating: int = generator.output(DataTypes.PowerLine.CABIN_HEATING)
 	var hull_drain: float = threats.hull_drain() if threats != null else 0.0
+	var wind: float = weather.current().wind if weather != null else 0.0
+	windshield.step(delta, ambient, wind, heating)
 	_check_impact(delta)
 	cabin.step(delta, ambient, cabin.gain(engine_on, heating, stove_lit) - hull_drain - hull_damage.leak())
 
@@ -247,6 +305,7 @@ func _publish() -> void:
 	fuse_trips = generator.trips
 	hull_integrity = hull_damage.integrity
 	hull_impacts = hull_damage.impacts
+	windshield_frost = windshield.frost
 
 
 func _on_hatch_used() -> void:
@@ -267,6 +326,8 @@ func _process(_delta: float) -> void:
 		_line_lamps[i].set_on(powered and i < levels.size() and levels[i] > 0)
 	_fuse_lamp.set_on(fuse_time_left > 0.0)
 	_stove_light.visible = stove_lit
+	_frost_sheet.visible = windshield_frost > 0.005
+	(_frost_sheet.material_override as ShaderMaterial).set_shader_parameter(&"frost", windshield_frost)
 	_update_sounds()
 	if _searchlight != null:
 		var beam: int = line_output(DataTypes.PowerLine.SEARCHLIGHT_SONAR)
@@ -371,6 +432,21 @@ func _build_cab_instruments() -> void:
 	_stove_light.position = CrawlerLayout.stove_box(hull).get_center() + Vector3(-0.6, 0.2, 0.0)
 	crawler.attach_visual(_stove_light, self)
 
+	# Ice on the windshield: a sheet just behind the glass, so the driver looks through it.
+	var sheet_box: AABB = CrawlerLayout.windshield_frost_box()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(sheet_box.size.x, sheet_box.size.y)
+	var frost_material := ShaderMaterial.new()
+	frost_material.shader = FROST_SHADER
+	_frost_sheet = MeshInstance3D.new()
+	_frost_sheet.name = "WindshieldFrost"
+	_frost_sheet.mesh = quad
+	_frost_sheet.material_override = frost_material
+	_frost_sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_frost_sheet.position = sheet_box.get_center()
+	_frost_sheet.visible = false
+	crawler.attach_visual(_frost_sheet, self)
+
 
 # --- Sound (synthesized, see ProceduralSounds) -------------------------------
 
@@ -411,7 +487,7 @@ func _update_sounds() -> void:
 
 func _build_synchronizer() -> void:
 	var replication := SceneReplicationConfig.new()
-	for property: String in [".:fuel", ".:cabin_temperature", ".:levels", ".:fuse_time_left", ".:engine_on", ".:stove_lit", ".:fuse_trips", ".:hull_integrity", ".:hull_impacts"]:
+	for property: String in [".:fuel", ".:cabin_temperature", ".:levels", ".:fuse_time_left", ".:engine_on", ".:stove_lit", ".:fuse_trips", ".:hull_integrity", ".:hull_impacts", ".:windshield_frost"]:
 		var path := NodePath(property)
 		replication.add_property(path)
 		replication.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)

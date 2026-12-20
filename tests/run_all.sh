@@ -187,4 +187,13 @@ check ram-damage "$LOG/ram-host.log" "^\[hull\] impact at [0-9.]+ m/s lost: -[3-
 check scrap-repair "$LOG/ram-host.log" "\[hull\] peer=1 integrity=[7-9][0-9] impacts=1 repairs=1"
 check no-false-impacts "$LOG/brake.log" "\[hull\] peer=1 integrity=100 impacts=0"
 
+# Windshield: an iced-over windshield; a client goes out and scrapes it clear from the cab step.
+timeout 90 "$GODOT" --headless --path . -- --test-range --host --quick-start --frost-now --quit-after=40 > "$LOG/frost-host.log" 2>&1 &
+host_pid=$!
+sleep 2
+timeout 90 "$GODOT" --headless --path . -- --test-range --join=127.0.0.1 --bot-scrape --quit-after=34 > "$LOG/frost-client.log" 2>&1
+wait "$host_pid"
+check scrape-clears "$LOG/frost-host.log" "\[windshield\] peer=1 frost=0\.0[0-9] scraped_s=[1-9]\."
+check scrape-back-inside "$LOG/frost-client.log" "\[scrape-bot\] back inside"
+
 exit "$fail"

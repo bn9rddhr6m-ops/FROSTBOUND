@@ -35,6 +35,8 @@ extends Node
 ##   --bot-flare            local player steps outside and lights a flare when an eater comes close
 ##   --bot-ram              driver floors it into a block of ice 40 m ahead (all peers build the block)
 ##   --bot-repair           local player fetches the scrap crate to the workbench once the hull is dented
+##   --frost-now            the windshield starts the match fully iced over
+##   --bot-scrape           local player goes out and scrapes the windshield once it has iced up
 ##   --weather-at=SECONDS   start the weather clock this far into the night (look tests)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
@@ -102,6 +104,7 @@ var _bot_navigator: bool = false
 var _bot_flare: bool = false
 var _bot_ram: bool = false
 var _bot_repair: bool = false
+var _bot_scrape: bool = false
 ## CPU cost per frame, sampled after the settle time (the [perf] report line).
 var _perf_process_ms: PackedFloat32Array = PackedFloat32Array()
 var _perf_physics_ms: PackedFloat32Array = PackedFloat32Array()
@@ -367,6 +370,11 @@ func _spawn_player(data: Variant) -> Node:
 		repair.name = "RepairBot"
 		repair.player = player
 		add_child(repair)
+	if _bot_scrape and local:
+		var scrape := ScrapeBot.new()
+		scrape.name = "ScrapeBot"
+		scrape.player = player
+		add_child(scrape)
 	if (_bot_drive or _bot_brake or _bot_crawl or _bot_evac) and local:
 		player.autopilot = Vector2(1.0, 0.35)
 		if _bot_crawl:
@@ -479,6 +487,10 @@ func _handle_cmdline() -> void:
 		elif arg == "--bot-repair":
 			_bot_repair = true
 			TestRange.ram_wall = true
+		elif arg == "--frost-now":
+			VehicleSystems.start_frost = 1.0
+		elif arg == "--bot-scrape":
+			_bot_scrape = true
 		elif arg == "--threat-now":
 			ThreatDirector.test_rush = true
 		elif arg == "--bot-navigator":
@@ -622,6 +634,9 @@ func _report_and_quit() -> void:
 		print("[hull] peer=%d integrity=%.0f impacts=%d repairs=%d drive=%.2f" % [
 			multiplayer.get_unique_id(), sys.hull_integrity, sys.hull_impacts, sys.stat_repairs,
 			sys.hull_damage.drive_factor() if sys.hull_damage != null else 1.0])
+		print("[windshield] peer=%d frost=%.2f scraped_s=%.1f" % [
+			multiplayer.get_unique_id(), sys.windshield_frost,
+			sys.windshield.scraped_seconds if sys.windshield != null else 0.0])
 		var w: WeatherState = _weather.current()
 		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
 			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,

@@ -160,9 +160,11 @@ func _build_snow() -> void:
 	flake_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flake_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	flake_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flake_material.albedo_color = Color(0.85, 0.9, 1.0, 0.55)
+	flake_material.albedo_color = Color(0.85, 0.9, 1.0, 0.7)
+	# Round soft flakes, not square pixels, when one drifts past the lens.
+	flake_material.albedo_texture = _soft_dot()
 	var flake := QuadMesh.new()
-	flake.size = Vector2(0.035, 0.035)
+	flake.size = Vector2(0.045, 0.045)
 	flake.material = flake_material
 
 	_snow = GPUParticles3D.new()

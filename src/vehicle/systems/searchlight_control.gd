@@ -75,6 +75,11 @@ func view_transform() -> Transform3D:
 	return Transform3D(xf.basis, xf.origin + xf.basis * Vector3(0.55, 0.8, 1.2))
 
 
+## The beam's lamp (null on a crawler without one).
+func light() -> SpotLight3D:
+	return _light
+
+
 ## Beam origin in world space (spawns avoid it, bots aim from it).
 func beam_origin() -> Vector3:
 	return _light.global_position if _light != null else crawler.global_position

@@ -17,6 +17,20 @@ extends Resource
 ## The wind slowly swings this far either side, degrees.
 @export var wind_swing_degrees: float = 25.0
 
+@export_group("Whiteout")
+## Short bursts of white-out inside the blizzard: the world shrinks to a few
+## metres and only the reflector poles in the searchlight beam show the road.
+## The first one can start this far into the match, s (0 = no whiteouts).
+@export var whiteout_after: float = 600.0
+## Time from the start of one burst to the next, s (picked in this range).
+@export var whiteout_every: Vector2 = Vector2(180.0, 240.0)
+## How long one burst lasts, s (picked in this range).
+@export var whiteout_duration: Vector2 = Vector2(30.0, 60.0)
+## Visibility at the height of a burst, m.
+@export var whiteout_visibility: float = 10.0
+## Seconds to close in and to lift.
+@export var whiteout_fade: float = 6.0
+
 
 func validate() -> PackedStringArray:
 	var errors: PackedStringArray = []
@@ -32,6 +46,8 @@ func validate() -> PackedStringArray:
 	for stage: WeatherData in stages:
 		if stage == null:
 			errors.append("null stage")
+	if whiteout_after > 0.0 and (whiteout_every.x <= whiteout_duration.y or whiteout_every.y < whiteout_every.x):
+		errors.append("whiteouts must not overlap: whiteout_every.x > whiteout_duration.y")
 	if blend_seconds < 0.0 or base_visibility <= 0.0:
 		errors.append("blend_seconds >= 0 and base_visibility > 0")
 	return errors

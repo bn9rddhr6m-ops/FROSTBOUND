@@ -52,14 +52,30 @@ func _check_weather() -> void:
 			and mid.visibility > end.visibility, "blizzard blends in gradually")
 	_expect(end.outside_temperature < start.outside_temperature - 2.0, "the storm is colder")
 	_expect(end.wind > 0.8, "blizzard wind is strong")
-	# Visibility never rises during the MVP night.
+	# Visibility never rises during the MVP night (white-out bursts aside).
 	var last: float = INF
 	var t: float = 0.0
-	while t < 900.0:
-		var v: float = WeatherState.sample(TIMELINE, t, HEAT.default_ambient).visibility
-		_expect(v <= last + 0.01, "visibility rose at %.0f s" % t)
-		last = v
-		t += 5.0
+	var bursts: int = 0
+	var was_white: bool = false
+	var first_white: float = -1.0
+	while t < 1500.0:
+		var w := WeatherState.sample(TIMELINE, t, HEAT.default_ambient)
+		var white: bool = w.whiteout > 0.0
+		if white and not was_white:
+			bursts += 1
+			if first_white < 0.0:
+				first_white = t
+		was_white = white
+		if not white:
+			_expect(w.visibility <= last + 0.01, "visibility rose at %.0f s" % t)
+			last = w.visibility
+		elif w.whiteout > 0.99:
+			_expect(w.visibility <= TIMELINE.whiteout_visibility + 0.5, "white-out: %.0f m at %.0f s" % [w.visibility, t])
+		t += 1.0
+	_expect(first_white >= TIMELINE.whiteout_after and first_white < TIMELINE.whiteout_after + 5.0,
+			"first white-out right after %.0f s (%.0f)" % [TIMELINE.whiteout_after, first_white])
+	_expect(bursts >= 3 and bursts <= 6, "3-6 white-outs in 25 min (%d)" % bursts)
+	_expect(WeatherState.sample(TIMELINE, 300.0, HEAT.default_ambient).whiteout == 0.0, "no white-out before the blizzard")
 	_expect(absf(start.wind_direction.length() - 1.0) < 0.01 and absf(start.wind_direction.y) < 0.001, "wind is flat and unit")
 
 

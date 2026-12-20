@@ -196,4 +196,10 @@ wait "$host_pid"
 check scrape-clears "$LOG/frost-host.log" "\[windshield\] peer=1 frost=0\.0[0-9] scraped_s=[1-9]\."
 check scrape-back-inside "$LOG/frost-client.log" "\[scrape-bot\] back inside"
 
+# White-out: the world shrinks to ~10 m; a navigator finds the road pole's reflector with the beam.
+timeout 90 "$GODOT" --headless --path . -- --host --quick-start --road-start=400 --weather-at=610 --bot-poles --quit-after=10 > "$LOG/whiteout.log" 2>&1
+check whiteout "$LOG/whiteout.log" "\[weather\] peer=1 stage=blizzard visibility=1[0-9] .*whiteout=1\.00"
+check poles-planted "$LOG/whiteout.log" "^\[poles\] [3-9][0-9]{2} along the main road"
+check pole-in-beam "$LOG/whiteout.log" "\[poles\] peer=1 count=[0-9]+ lit=[1-9]"
+
 exit "$fail"

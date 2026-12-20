@@ -16,6 +16,9 @@ const DRIFT_BOX: Vector3 = Vector3(50.0, 2.0, 50.0)
 ## searchlight cut visible beams through the snow.
 const VOLUMETRIC_CALM: float = 0.002
 const VOLUMETRIC_STORM: float = 0.035
+## Extra volumetric density and the fog's colour at the height of a white-out.
+const VOLUMETRIC_WHITEOUT: float = 0.06
+const WHITEOUT_FOG: Color = Color(0.2, 0.215, 0.24)
 const SNOW_BOX: Vector3 = Vector3(36.0, 18.0, 36.0)
 ## Wind push on a player standing outside at wind 1.0, m/s.
 const WIND_PUSH: float = 1.4
@@ -106,7 +109,10 @@ func _process(_delta: float) -> void:
 		# Thick snow hides the stars; a clear night keeps them.
 		var storm: float = clampf(1.0 - state.visibility / timeline.base_visibility, 0.0, 1.0)
 		_environment.fog_sky_affect = lerpf(0.25, 1.0, storm)
-		_environment.volumetric_fog_density = lerpf(VOLUMETRIC_CALM, VOLUMETRIC_STORM, storm)
+		_environment.volumetric_fog_density = lerpf(VOLUMETRIC_CALM, VOLUMETRIC_STORM, storm) \
+				+ VOLUMETRIC_WHITEOUT * state.whiteout
+		# White-out: the snow is so thick the lamps' light comes back off it.
+		_environment.fog_light_color = _environment.fog_light_color.lerp(WHITEOUT_FOG, state.whiteout)
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera != null:
 		_snow.global_position = camera.global_position + state.wind_direction * -6.0

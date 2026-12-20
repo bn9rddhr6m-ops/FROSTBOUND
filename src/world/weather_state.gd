@@ -14,6 +14,8 @@ var wind_direction: Vector3 = Vector3.FORWARD
 ## The dominant stage (the one blending in once past half way).
 var stage: WeatherData
 var is_storm: bool = false
+## White-out strength 0..1 (a burst inside the blizzard).
+var whiteout: float = 0.0
 
 
 static func sample(timeline: WeatherTimeline, clock: float, base_temperature: float) -> WeatherState:
@@ -33,10 +35,35 @@ static func sample(timeline: WeatherTimeline, clock: float, base_temperature: fl
 	s.wind = lerpf(previous.wind, current.wind, blend)
 	s.stage = current if blend >= 0.5 else previous
 	s.is_storm = s.stage.is_storm
+	s.whiteout = whiteout_strength(timeline, clock)
+	if s.whiteout > 0.0:
+		s.visibility = lerpf(s.visibility, minf(timeline.whiteout_visibility, s.visibility), s.whiteout)
 	var swing: float = sin(clock * 0.013) * timeline.wind_swing_degrees
 	var from := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(-(timeline.wind_from_degrees + swing)))
 	s.wind_direction = -from
 	return s
+
+
+## 0..1: how deep into a white-out burst `clock` is. The schedule is fixed by
+## the timeline, so every peer agrees without sending anything.
+static func whiteout_strength(timeline: WeatherTimeline, clock: float) -> float:
+	if timeline.whiteout_after <= 0.0 or clock < timeline.whiteout_after:
+		return 0.0
+	var start: float = timeline.whiteout_after
+	var i: int = 0
+	while start <= clock and i < 10000:
+		var duration: float = lerpf(timeline.whiteout_duration.x, timeline.whiteout_duration.y, _hash(i, 1))
+		if clock < start + duration:
+			var fade: float = maxf(timeline.whiteout_fade, 0.01)
+			return minf(smoothstep(0.0, fade, clock - start), smoothstep(0.0, fade, start + duration - clock))
+		start += lerpf(timeline.whiteout_every.x, timeline.whiteout_every.y, _hash(i, 2))
+		i += 1
+	return 0.0
+
+
+static func _hash(i: int, k: int) -> float:
+	var v: float = sin(float(i) * 12.9898 + float(k) * 78.233) * 43758.5453
+	return v - floorf(v)
 
 
 static func _visibility(timeline: WeatherTimeline, data: WeatherData) -> float:

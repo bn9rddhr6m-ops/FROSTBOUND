@@ -37,6 +37,8 @@ extends Node
 ##   --bot-repair           local player fetches the scrap crate to the workbench once the hull is dented
 ##   --frost-now            the windshield starts the match fully iced over
 ##   --bot-scrape           local player goes out and scrapes the windshield once it has iced up
+##   --bot-poles            local player takes the navigator seat and holds the beam on the nearest road pole ahead
+##   --road-start=M         the crawler starts M metres along the main road, facing along it
 ##   --weather-at=SECONDS   start the weather clock this far into the night (look tests)
 
 const INTERIOR_ORIGIN: Vector3 = Vector3(0.0, -500.0, 0.0)
@@ -99,12 +101,16 @@ var _carry_bot: CarryBot
 var _cargo: CargoManager
 var _locations: LocationLayer
 var _weather: Weather
+var _poles: RoadPoles
+## --road-start=M: the crawler starts M metres along the main road (look tests).
+var _road_start: float = -1.0
 var _threats: ThreatDirector
 var _bot_navigator: bool = false
 var _bot_flare: bool = false
 var _bot_ram: bool = false
 var _bot_repair: bool = false
 var _bot_scrape: bool = false
+var _bot_poles: bool = false
 ## CPU cost per frame, sampled after the settle time (the [perf] report line).
 var _perf_process_ms: PackedFloat32Array = PackedFloat32Array()
 var _perf_physics_ms: PackedFloat32Array = PackedFloat32Array()
@@ -226,6 +232,10 @@ func _start_world() -> void:
 	_crawler = Crawler.new()
 	_crawler.name = "Crawler"
 	_crawler.position = spawn
+	if terrain != null and _road_start >= 0.0:
+		var on_road: Transform3D = RoadPoles.main_road_transform(region, terrain, _road_start)
+		_crawler.position = on_road.origin + Vector3.UP * CRAWLER_SPAWN.y
+		_crawler.basis = on_road.basis
 	_world.add_child(_crawler)
 	_crawler.build(CRAWLER_CONFIG, _interior)
 	var systems := VehicleSystems.new()
@@ -253,6 +263,11 @@ func _start_world() -> void:
 	searchlight.name = "SearchlightControl"
 	_crawler.add_child(searchlight)
 	searchlight.setup(_crawler)
+	if terrain != null:
+		_poles = RoadPoles.new()
+		_poles.name = "RoadPoles"
+		_world.add_child(_poles)
+		_poles.build(region, terrain, _crawler)
 
 	_cargo = CargoManager.new()
 	_cargo.name = "Cargo"
@@ -370,6 +385,11 @@ func _spawn_player(data: Variant) -> Node:
 		repair.name = "RepairBot"
 		repair.player = player
 		add_child(repair)
+	if _bot_poles and local:
+		var pole_bot := PoleBot.new()
+		pole_bot.name = "PoleBot"
+		pole_bot.player = player
+		add_child(pole_bot)
 	if _bot_scrape and local:
 		var scrape := ScrapeBot.new()
 		scrape.name = "ScrapeBot"
@@ -489,6 +509,10 @@ func _handle_cmdline() -> void:
 			TestRange.ram_wall = true
 		elif arg == "--frost-now":
 			VehicleSystems.start_frost = 1.0
+		elif arg.begins_with("--road-start="):
+			_road_start = arg.get_slice("=", 1).to_float()
+		elif arg == "--bot-poles":
+			_bot_poles = true
 		elif arg == "--bot-scrape":
 			_bot_scrape = true
 		elif arg == "--threat-now":
@@ -638,9 +662,12 @@ func _report_and_quit() -> void:
 			multiplayer.get_unique_id(), sys.windshield_frost,
 			sys.windshield.scraped_seconds if sys.windshield != null else 0.0])
 		var w: WeatherState = _weather.current()
-		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f" % [
+		print("[weather] peer=%d stage=%s visibility=%.0f min_visibility=%.0f outside=%.1f wind=%.2f whiteout=%.2f" % [
 			multiplayer.get_unique_id(), w.stage.id, w.visibility, _weather.stat_min_visibility,
-			w.outside_temperature, w.wind])
+			w.outside_temperature, w.wind, w.whiteout])
+		if _poles != null:
+			print("[poles] peer=%d count=%d lit=%d beam=%s" % [multiplayer.get_unique_id(), _poles.points.size(),
+				_poles.lit_count(), _crawler.searchlight.is_on()])
 		var beam: SearchlightControl = _crawler.searchlight
 		print("[threat] peer=%d alive=%d seen_max=%d spawned=%d banished=%d hull_drained=%.2f crew_drained=%.1f flares_lit=%d fled_from_flare=%d navigator=%d aim=%s" % [
 			multiplayer.get_unique_id(), _threats.eaters().size(), _threats.stat_seen_max, _threats.stat_spawned,
